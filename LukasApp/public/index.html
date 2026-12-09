@@ -1,0 +1,300 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Samvo - Plattform för ung företagsamhet</title>
+  <meta name="description" content="Samvo samlar UF-företagets ekonomi, lager, team, kalender och uppgifter på ett ställe, med personliga konton och behörigheter per roll.">
+  <link rel="icon" href="/img/samvo-mark.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="landing">
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></symbol>
+  </svg>
+
+  <header class="site-header" id="site-header">
+    <div class="bar-inner">
+      <a class="wordmark" href="/"><span class="logo-mark"></span>Samvo</a>
+      <nav class="site-nav">
+        <a class="link" href="#funktioner">Funktioner</a>
+        <a class="link" href="#roller">Roller</a>
+        <a class="btn secondary small" href="/konto.html">Logga in</a>
+      </nav>
+    </div>
+  </header>
+
+  <main>
+    <!-- HERO -->
+    <section class="hero">
+      <svg class="hero-lines" viewBox="0 0 1440 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M1310 0 L1440 150" fill="none" stroke="#8fa093" stroke-opacity=".35" stroke-width="1.2" vector-effect="non-scaling-stroke"/><path d="M0 520 L150 520 L260 700" fill="none" stroke="#c9c0a8" stroke-opacity=".35" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>
+      <div class="wrap">
+        <div class="hero-top">
+          <div><p class="tagline">Plattform för ung företagsamhet</p><h1>Hela UF-företaget på <em>ett ställe.</em></h1></div>
+          <div>
+            <p class="lead">Kassan, lagret, mötena och uppgifterna. Alla i gruppen har ett eget konto, och VD bestämmer vem som får se och ändra vad.</p>
+            <div class="actions">
+              <a class="btn large" href="/konto.html?vy=skapa">Skapa ert företag <svg class="i arrow"><use href="#i-arrow"/></svg></a>
+              <a class="btn secondary large" href="/konto.html?vy=ga-med">Jag har en kod</a>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="showcase">
+        <div class="wrap">
+          <div class="mock" id="demo" aria-label="Animerad visning av hur Samvo används">
+            <div class="mock-body">
+              <div class="mock-side">
+                <div class="m-logo"><span class="logo-mark"></span>Samvo</div>
+                <div class="m-company"><b>S</b>Studio UF</div>
+                <div class="m-item on" data-go="oversikt">Översikt</div>
+                <div class="m-item" data-go="ekonomi">Ekonomi</div>
+                <div class="m-item" data-go="produkter">Produkter</div>
+                <div class="m-item" data-go="team">Team</div>
+                <i class="m-sep"></i>
+                <div class="m-item" data-go="kalender">Kalender</div>
+                <div class="m-item" data-go="uppgifter">Uppgifter</div>
+              </div>
+
+              <div class="mock-main">
+                <!-- Scen: Översikt -->
+                <div class="scene on" data-scene="oversikt">
+                  <div class="m-sub">Onsdag 9 december</div>
+                  <div class="m-hello">Hej Alex.</div>
+                  <div class="m-stats">
+                    <div class="m-stat"><small>Ekonomi</small><b><span data-kassa>4 850</span> kr</b><em>Tillgänglig kassa</em></div>
+                    <div class="m-stat"><small>Produkter</small><b><span data-lager>126</span> st</b><em>Totalt lagersaldo</em></div>
+                    <div class="m-stat"><small>Teamet</small><b>5</b><em>Medlemmar</em></div>
+                    <div class="m-stat"><small>Uppgifter</small><b data-tasks>8</b><em>Kvar att genomföra</em></div>
+                  </div>
+                  <div class="m-row">
+                    <div class="m-card">
+                      <h5>Kommande aktiviteter</h5>
+                      <div class="m-event"><span><b>10</b>dec</span><div>UF-möte<small>14:30, alla medlemmar</small></div></div>
+                      <div class="m-event"><span><b>12</b>dec</span><div>Produktleverans<small>Ansvarig: Produktansvarig</small></div></div>
+                      <div class="m-event"><span><b>15</b>dec</span><div>Julmarknad<small>Torget, 10:00</small></div></div>
+                    </div>
+                    <div class="m-card">
+                      <h5>Senaste aktivitet</h5>
+                      <div data-feed>
+                        <div class="m-feed"><b>Eva</b> registrerade en försäljning<small>idag 14:02</small></div>
+                        <div class="m-feed"><b>Jonas</b> uppdaterade lagersaldot<small>idag 11:40</small></div>
+                        <div class="m-feed"><b>Alex</b> skapade en ny uppgift<small>igår</small></div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Scen: Produkter -->
+                <div class="scene" data-scene="produkter">
+                  <div class="m-head">
+                    <div><div class="m-sub">Lager och försäljning</div><div class="m-hello">Produkter</div></div>
+                    <span class="m-btn" data-sale-btn>Registrera försäljning</span>
+                  </div>
+                  <div class="m-card m-table">
+                    <div class="m-tr m-th"><span>Produkt</span><span>Pris</span><span>I lager</span><span>Sålda</span></div>
+                    <div class="m-tr" data-arm-row><span>Armband</span><span>79 kr</span><span data-arm-stock>20 st</span><span data-arm-sold>15 st</span></div>
+                    <div class="m-tr"><span>Nyckelring</span><span>59 kr</span><span><i class="m-warn">4 st</i></span><span>22 st</span></div>
+                    <div class="m-tr"><span>Tygpåse</span><span>129 kr</span><span>31 st</span><span>9 st</span></div>
+                    <div class="m-tr"><span>Klistermärken</span><span>25 kr</span><span>71 st</span><span>60 st</span></div>
+                  </div>
+                  <div class="m-modal" data-modal>
+                    <div class="m-modal-box">
+                      <h6>Registrera försäljning</h6>
+                      <div class="m-field"><small>Produkt</small><span>Armband (20 st i lager)</span></div>
+                      <div class="m-field-row">
+                        <div class="m-field"><small>Antal</small><span data-qty>1</span></div>
+                        <div class="m-field"><small>Betalsätt</small><span>Swish</span></div>
+                      </div>
+                      <div class="m-check"><i></i>Registrera betalningen i ekonomin</div>
+                      <span class="m-btn wide" data-modal-btn>Registrera försäljning</span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Scen: Uppgifter -->
+                <div class="scene" data-scene="uppgifter">
+                  <div class="m-head"><div><div class="m-sub">Ansvar och deadlines</div><div class="m-hello">Uppgifter</div></div></div>
+                  <div class="m-board">
+                    <div class="m-col"><h6><i style="background:var(--faint)"></i>Ej påbörjad</h6>
+                      <div class="m-task-card">Planera nästa kampanj<small>Marknadsföring, 15 dec</small></div>
+                      <div class="m-task-card">Boka monter<small>VD, 18 dec</small></div>
+                    </div>
+                    <div class="m-col" data-col-doing><h6><i style="background:var(--brand)"></i>Pågående</h6>
+                      <div class="m-task-card" data-move-card>Beställa nya produkter<small>Produktansvarig, 12 dec</small></div>
+                      <div class="m-task-card">Skriva affärsplan<small>Vice VD, 20 dec</small></div>
+                    </div>
+                    <div class="m-col" data-col-done><h6><i style="background:var(--mint)"></i>Klar</h6>
+                      <div class="m-task-card done">Uppdatera budgeten<small>Ekonomiansvarig, 10 dec</small></div>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="m-toast" data-toast></div>
+              </div>
+            </div>
+            <svg class="m-cursor" data-cursor viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5v17.2l4.7-4.4 3 6.7 2.9-1.3-3-6.6h6.4z"/></svg>
+          </div>
+
+          <div class="chapters" aria-hidden="true">
+            <div class="chapter" data-ch="0"><i><b></b></i><span>Översikten</span></div>
+            <div class="chapter" data-ch="1"><i><b></b></i><span>Registrera en försäljning</span></div>
+            <div class="chapter" data-ch="2"><i><b></b></i><span>Kassan och lagret uppdateras</span></div>
+            <div class="chapter" data-ch="3"><i><b></b></i><span>Uppgiften blir klar</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- FUNKTIONER -->
+    <section class="section" id="funktioner">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Allt som annars hamnar i fem olika gruppchattar.</h2>
+          <p class="sub">Ingen ska behöva fråga vem som har ansvar, vad som ska göras eller hur mycket pengar som finns kvar.</p>
+        </div>
+
+        <div class="ft">
+          <div class="ft-list" role="tablist">
+            <button type="button" class="on" data-ft="ekonomi"><b>Ekonomi</b><span>Kassan uppdateras direkt vid varje inkomst och utgift.</span></button>
+            <button type="button" data-ft="lager"><b>Produkter och lager</b><span>Lagret minskar av sig självt när ni säljer.</span></button>
+            <button type="button" data-ft="kalender"><b>Kalender och möten</b><span>Agenda före mötet, anteckningar efter.</span></button>
+            <button type="button" data-ft="uppgifter"><b>Uppgifter</b><span>Ansvarig, deadline och status för allt.</span></button>
+            <button type="button" data-ft="logg"><b>Aktivitetslogg</b><span>Se vad som ändrades, av vem och vad det var innan.</span></button>
+          </div>
+
+          <div class="ft-stage">
+            <div class="ft-panel" data-panel="ekonomi">
+              <div class="p-top"><div><small>Tillgänglig kassa</small><b>4 850 kr</b></div><span class="tag green">+250 kr idag</span></div>
+              <table class="p-table">
+                <thead><tr><th>Händelse</th><th>Registrerad av</th><th class="right">Belopp</th></tr></thead>
+                <tbody>
+                  <tr><td>Försäljning</td><td>Ekonomiansvarig</td><td class="right pos">+500 kr</td></tr>
+                  <tr><td>Materialinköp</td><td>Ekonomiansvarig</td><td class="right neg">−150 kr</td></tr>
+                  <tr><td>Marknadsföring</td><td>VD</td><td class="right neg">−100 kr</td></tr>
+                </tbody>
+                <tfoot><tr><td colspan="2">Förändring i kassan</td><td class="right pos">+250 kr</td></tr></tfoot>
+              </table>
+            </div>
+
+            <div class="ft-panel" data-panel="lager" hidden>
+              <div class="p-top"><div><small>ARM001</small><b>Armband</b></div><span class="tag amber">Lågt lager snart</span></div>
+              <div class="p-kv">
+                <div>Inköpspris</div><div>25 kr</div>
+                <div>Försäljningspris</div><div>79 kr</div>
+                <div>Antal i lager</div><div>35 st</div>
+                <div>Sålda produkter</div><div>15 st</div>
+                <div>Kvar i lager</div><div><b>20 st</b></div>
+              </div>
+              <div class="p-bar"><i style="width:57%"></i></div>
+              <p class="p-note">Registrera en försäljning så minskar lagret och kassan uppdateras med det som faktiskt betalades.</p>
+            </div>
+
+            <div class="ft-panel" data-panel="kalender" hidden>
+              <div class="p-top"><div><small>Måndag 15 december</small><b>UF-möte</b></div><span class="tag ink">Möte</span></div>
+              <div class="p-kv">
+                <div>Tid</div><div>14:30–15:30</div>
+                <div>Plats</div><div>Skolans grupprum</div>
+                <div>Deltagare</div><div>Alla fem medlemmar</div>
+              </div>
+              <div class="p-agenda">
+                <small>Agenda</small>
+                <ol><li>Försäljning sedan förra mötet</li><li>Inför julmarknaden</li><li>Vem beställer nya produkter?</li></ol>
+              </div>
+            </div>
+
+            <div class="ft-panel" data-panel="uppgifter" hidden>
+              <div class="p-top"><div><small>Uppgifter i Studio UF</small><b>3 aktiva</b></div></div>
+              <div class="p-tasks">
+                <div><span class="dot" style="background:var(--brand)"></span><div><b>Beställa nya produkter</b><small>Produktansvarig, deadline 12 dec</small></div><span class="tag ink">Pågående</span></div>
+                <div><span class="dot" style="background:var(--mint)"></span><div><b>Uppdatera budgeten</b><small>Ekonomiansvarig, deadline 10 dec</small></div><span class="tag green">Klar</span></div>
+                <div><span class="dot" style="background:var(--faint)"></span><div><b>Planera nästa kampanj</b><small>Marknadsföringsansvarig, deadline 15 dec</small></div><span class="tag">Ej påbörjad</span></div>
+              </div>
+            </div>
+
+            <div class="ft-panel" data-panel="logg" hidden>
+              <div class="p-top"><div><small>Aktivitetslogg</small><b>Senaste ändringarna</b></div></div>
+              <div class="p-log">
+                <div><b>Produktansvarig</b> ändrade lagersaldo för Armband<span><s>35 st</s> → <em>20 st</em></span><small>idag 14:02</small></div>
+                <div><b>VD</b> ändrade priset på Nyckelring<span><s>49 kr</s> → <em>59 kr</em></span><small>igår 18:20</small></div>
+                <div><b>Ekonomiansvarig</b> registrerade en utgift<span><em>−150 kr</em> Material</span><small>mån 09:12</small></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ROLLER -->
+    <section class="section alt" id="roller">
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Rätt person ändrar rätt sak.</h2>
+          <p class="sub">Klicka på en roll och se vad den får göra. Reglerna kontrolleras på servern, så ingen kan gå runt dem.</p>
+        </div>
+        <div class="roles-wrap">
+          <div class="role-list" id="role-list"></div>
+          <div class="role-card" id="role-card"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- AVSLUTNING -->
+    <section class="cta-band">
+      <div class="wrap">
+        <div class="cta">
+          <div>
+            <h2>Ge ert UF-företag ett riktigt huvudkontor.</h2>
+            <p>Fungerar direkt i webbläsaren på mobil och dator.</p>
+          </div>
+          <div class="actions">
+            <a class="btn dark large" href="/konto.html?vy=skapa">Skapa ert företag <svg class="i arrow"><use href="#i-arrow"/></svg></a>
+            <a class="btn secondary large" href="/konto.html">Logga in</a>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="site-footer">
+    <div class="wrap footer-grid">
+      <div class="footer-brand">
+        <a class="wordmark" href="/"><span class="logo-mark"></span>Samvo</a>
+        <p>Plattform för ung företagsamhet. Hela UF-företaget på ett ställe.</p>
+        <span class="owner">Ägd av <b>Voltuqe</b></span>
+      </div>
+      <div class="footer-col">
+        <h4>Samvo</h4>
+        <a href="#funktioner">Funktioner</a>
+        <a href="#roller">Roller och behörigheter</a>
+        <a href="/konto.html?vy=skapa">Skapa företag</a>
+        <a href="/konto.html">Logga in</a>
+      </div>
+      <div class="footer-col">
+        <h4>Hjälp</h4>
+        <a href="mailto:luckeluckeson@gmail.com">Kontakta oss</a>
+        <a href="/rapportera.html">Rapportera fel</a>
+        <a href="/rapportera.html?typ=forslag">Lämna förslag</a>
+        <a href="/konto.html?vy=aterstall">Glömt lösenord</a>
+      </div>
+      <div class="footer-col">
+        <h4>Kontakt</h4>
+        <a href="mailto:luckeluckeson@gmail.com">luckeluckeson@gmail.com</a>
+        <span>Vi svarar så snart vi kan.</span>
+      </div>
+    </div>
+    <div class="wrap footer-bottom">
+      <span>&copy; 2026 Samvo. Ägd av Voltuqe. Alla rättigheter förbehållna.</span>
+      <span>Ett internt uppföljningssystem, inte ett bokföringsprogram.</span>
+    </div>
+  </footer>
+
+  <script src="/js/landing.js"></script>
+</body>
+</html>

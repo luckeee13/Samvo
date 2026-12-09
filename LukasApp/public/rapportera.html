@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Rapportera fel - Samvo</title>
+  <link rel="icon" href="/img/samvo-mark.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body class="plain">
+  <header class="plain-head">
+    <div class="wrap">
+      <a class="wordmark" href="/"><span class="logo-mark"></span>Samvo</a>
+      <a class="auth-back" href="/" id="back-link">&larr; Tillbaka</a>
+    </div>
+  </header>
+
+  <main class="wrap report-wrap">
+    <div class="report-intro">
+      <h1>Rapportera ett fel</h1>
+      <p>Något som inte fungerar, ser konstigt ut eller borde vara bättre? Berätta så fixar vi det. Ärendet går direkt till oss som bygger Samvo.</p>
+      <div class="report-contact">
+        <small>Vill du hellre mejla?</small>
+        <a href="mailto:luckeluckeson@gmail.com">luckeluckeson@gmail.com</a>
+      </div>
+    </div>
+
+    <div class="report-card" id="report-card">
+      <form id="report-form" novalidate>
+        <div class="form-error" hidden></div>
+        <label class="field"><span>Vad gäller det?</span>
+          <select name="kind">
+            <option>Fel på sidan</option>
+            <option>Klagomål</option>
+            <option>Förslag</option>
+            <option>Annat</option>
+          </select>
+        </label>
+        <label class="field"><span>Var på sidan?</span><input type="text" name="page" maxlength="120" placeholder="Till exempel Ekonomi eller inloggningen"></label>
+        <label class="field"><span>Beskriv vad som hände</span><textarea name="message" maxlength="4000" required placeholder="Vad gjorde du, och vad hände i stället för det du väntade dig?"></textarea></label>
+        <label class="field"><span>Din e-post (frivilligt)</span><input type="email" name="email" autocomplete="email"><small>Fyll i om du vill att vi svarar dig.</small></label>
+        <label class="hp" aria-hidden="true">Lämna tomt<input type="text" name="website" tabindex="-1" autocomplete="off"></label>
+        <button class="btn wide large" type="submit">Skicka rapport</button>
+      </form>
+    </div>
+  </main>
+
+  <footer class="site-footer small-footer">
+    <div class="wrap footer-bottom">
+      <span>&copy; 2026 Samvo. Ägd av Voltuqe.</span>
+      <span><a href="mailto:luckeluckeson@gmail.com">Kontakta oss</a></span>
+    </div>
+  </footer>
+  <script src="/js/rapportera.js"></script>
+</body>
+</html>

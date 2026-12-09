@@ -1,0 +1,14 @@
+{
+  "name": "samvo",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Samvo - plattform för ung företagsamhet",
+  "main": "server.js",
+  "scripts": {
+    "start": "node --no-warnings=ExperimentalWarning server.js",
+    "dev": "node --no-warnings=ExperimentalWarning --watch server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  }
+}

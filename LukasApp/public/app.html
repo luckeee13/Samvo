@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="sv">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Samvo</title>
+  <link rel="icon" href="/img/samvo-mark.png" type="image/png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/css/styles.css">
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar" id="sidebar">
+      <div class="sidebar-head">
+        <a class="wordmark" href="#/oversikt"><span class="logo-mark"></span>Samvo</a>
+        <div class="company" id="company-name"></div>
+      </div>
+      <nav class="nav" id="nav"></nav>
+      <div class="sidebar-foot" id="me-box"></div>
+    </aside>
+    <div class="scrim" id="scrim" hidden></div>
+
+    <div class="main">
+      <header class="topbar">
+        <div style="display:flex;align-items:center;gap:8px;min-width:0">
+          <button class="btn secondary small menu-btn" type="button" id="menu-btn" aria-label="Meny"><svg class="i" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button>
+          <h1 id="page-title"></h1>
+        </div>
+        <button class="btn secondary small" type="button" id="notif-btn"><svg class="i" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>Notiser <span class="badge" id="notif-count" hidden></span></button>
+      </header>
+      <main class="view" id="view"><div class="loading">Laddar...</div></main>
+    </div>
+
+    <nav class="bottomnav" id="bottomnav"></nav>
+  </div>
+
+  <div class="notif-panel" id="notif-panel" hidden></div>
+  <dialog class="modal" id="modal"></dialog>
+  <div class="toast" id="toast" hidden></div>
+
+  <script src="/js/app.js"></script>
+</body>
+</html>
