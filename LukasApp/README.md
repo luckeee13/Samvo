@@ -65,3 +65,17 @@ public/css/styles.css  All design
 - Testning med riktiga UF-företag.
 
 Fältet `kind` på företag är redan förberett, så att vanliga småföretag kan läggas till senare.
+
+## Nytt i etapp 4 (2026-12-10)
+
+- **Meddelanden:** gruppchatt och privata meddelanden, med bilder och filer.
+- **Dokument:** mappar med behörighet per mapp. Filer sparas i `data/uploads`.
+- **Kvitton:** fota eller bifoga kvitton till inkomster och utgifter.
+- **Budget mot utfall**, export till Excel (CSV) och en ekonomirapport som sparas som PDF (`/ekonomirapport.html`).
+- **Mobilapp (PWA):** `manifest.webmanifest` och `sw.js`. Installera via Inställningar eller webbläsarens meny. Det kräver HTTPS när sidan ligger på nätet.
+- **Mörkt läge, ljud och notiser på enheten** under Inställningar.
+- **Villkor och integritetspolicy:** `/villkor.html` (texten finns i `public/legal/avtal.html`). VD måste skrolla igenom texten och godkänna den när ett företag skapas.
+- **GDPR:** ladda ner sina uppgifter och radera sitt konto under Inställningar. Raderade konton anonymiseras.
+- **Aktiva inloggningar** och "Logga ut på alla andra enheter".
+- **Admin:** `/admin.html`. Gör ett konto till admin med `node scripts/skapa-admin.js <e-post> <lösenord>`.
+- **Behörigheter:** alla medlemmar ser ekonomin och produkterna och kan registrera försäljning. Vice VD har samma behörigheter som VD, utom att överlåta VD-rollen.

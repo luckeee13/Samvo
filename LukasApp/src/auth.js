@@ -47,17 +47,29 @@ function cookie(value, maxAgeSec) {
   return `${COOKIE}=${value}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${maxAgeSec}${SECURE ? '; Secure' : ''}`;
 }
 
-function startSession(res, userId) {
+function startSession(res, userId, req = null) {
   const token = crypto.randomBytes(32).toString('base64url');
-  run('INSERT INTO sessions (token_hash, user_id, expires_at) VALUES (?, ?, ?)', sha256(token), userId, Date.now() + TTL_MS);
+  const ua = req ? String(req.headers['user-agent'] || '').slice(0, 300) : '';
+  const ip = req ? String(req.socket.remoteAddress || '').slice(0, 60) : '';
+  run('INSERT INTO sessions (token_hash, user_id, expires_at, created_at, last_seen, user_agent, ip) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    sha256(token), userId, Date.now() + TTL_MS, Date.now(), Date.now(), ua, ip);
   res.setHeader('Set-Cookie', cookie(token, TTL_MS / 1000));
 }
 
-function readSession(req) {
+function currentHash(req) {
   const token = parseCookies(req)[COOKIE];
-  if (!token) return null;
-  const s = get('SELECT * FROM sessions WHERE token_hash = ?', sha256(token));
+  return token ? sha256(token) : null;
+}
+
+function readSession(req) {
+  const hash = currentHash(req);
+  if (!hash) return null;
+  const s = get('SELECT rowid AS sid, * FROM sessions WHERE token_hash = ?', hash);
   if (!s || s.expires_at < Date.now()) return null;
+  // Uppdatera "senast aktiv" högst var femte minut.
+  if (!s.last_seen || Date.now() - s.last_seen > 5 * 60 * 1000) {
+    run('UPDATE sessions SET last_seen = ? WHERE token_hash = ?', Date.now(), hash);
+  }
   return s;
 }
 
@@ -78,6 +90,7 @@ function cleanupSessions() {
 }
 
 module.exports = {
+  currentHash,
   hashPassword, verifyPassword, fakeVerify, sha256,
   startSession, readSession, endSession, endOtherSessions, cleanupSessions,
 };

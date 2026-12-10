@@ -1,0 +1,16 @@
+{
+  "name": "Samvo",
+  "short_name": "Samvo",
+  "description": "Plattform för ung företagsamhet. Hela UF-företaget på ett ställe.",
+  "lang": "sv",
+  "start_url": "/app.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#15271f",
+  "theme_color": "#15271f",
+  "icons": [
+    { "src": "/img/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/img/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/img/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

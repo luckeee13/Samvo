@@ -38,24 +38,36 @@ const SECURITY_HEADERS = {
     "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'",
 };
 
+function notFound(req, res) {
+  fs.readFile(path.join(PUBLIC_DIR, '404.html'), (err, data) => {
+    res.writeHead(404, { 'Content-Type': err ? 'text/plain; charset=utf-8' : 'text/html; charset=utf-8', ...SECURITY_HEADERS });
+    res.end(err ? 'Sidan finns inte.' : data);
+  });
+}
+
+// Adressen till sidan, för förhandsvisningen när en länk delas (Open Graph kräver hela adressen).
+function siteOrigin(req) {
+  if (process.env.SITE_URL) return process.env.SITE_URL.replace(/\/$/, '');
+  const host = String(req.headers.host || 'localhost').replace(/[^a-zA-Z0-9.:-]/g, '');
+  const proto = req.headers['x-forwarded-proto'] === 'https' ? 'https' : 'http';
+  return `${proto}://${host}`;
+}
+
 function serveStatic(req, res, url) {
-  let pathname = decodeURIComponent(url.pathname);
+  let pathname;
+  try { pathname = decodeURIComponent(url.pathname); } catch { notFound(req, res); return; }
   if (pathname === '/') pathname = '/index.html';
   const file = path.normalize(path.join(PUBLIC_DIR, pathname));
   if (!file.startsWith(PUBLIC_DIR + path.sep)) {
     res.writeHead(403); res.end(); return;
   }
   fs.readFile(file, (err, data) => {
-    if (err) {
-      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8', ...SECURITY_HEADERS });
-      res.end('Sidan finns inte.');
-      return;
+    if (err) { notFound(req, res); return; }
+    const type = TYPES[path.extname(file)] || 'application/octet-stream';
+    if (type.startsWith('text/html') && data.includes('%%ORIGIN%%')) {
+      data = Buffer.from(data.toString('utf8').split('%%ORIGIN%%').join(siteOrigin(req)), 'utf8');
     }
-    res.writeHead(200, {
-      'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream',
-      'Cache-Control': 'no-cache',
-      ...SECURITY_HEADERS,
-    });
+    res.writeHead(200, { 'Content-Type': type, 'Cache-Control': 'no-cache', ...SECURITY_HEADERS });
     res.end(req.method === 'HEAD' ? undefined : data);
   });
 }

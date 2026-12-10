@@ -206,7 +206,104 @@ CREATE INDEX IF NOT EXISTS idx_tasks_company ON tasks(company_id, status);
 CREATE INDEX IF NOT EXISTS idx_activity_company ON activity(company_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_activity_ref ON activity(company_id, ref);
 CREATE INDEX IF NOT EXISTS idx_notif_user ON notifications(user_id, read);
+
+-- Uppladdade filer (kvitton, dokument, bilder i chatten). Själva filen ligger i data/uploads.
+CREATE TABLE IF NOT EXISTS files (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  uploaded_by INTEGER REFERENCES users(id),
+  kind TEXT NOT NULL CHECK (kind IN ('receipt', 'document', 'chat')),
+  name TEXT NOT NULL,
+  mime TEXT NOT NULL,
+  size INTEGER NOT NULL,
+  stored TEXT NOT NULL UNIQUE,
+  created_at TEXT NOT NULL
+);
+
+-- Chatt: channel är 'group' eller 'dm:<lägst id>:<högst id>'.
+CREATE TABLE IF NOT EXISTS messages (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  user_id INTEGER REFERENCES users(id),
+  body TEXT NOT NULL DEFAULT '',
+  file_id INTEGER REFERENCES files(id) ON DELETE SET NULL,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS chat_reads (
+  user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  channel TEXT NOT NULL,
+  last_id INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (user_id, channel)
+);
+
+-- Dokumentbank. required_perm = NULL betyder att alla medlemmar ser mappen.
+CREATE TABLE IF NOT EXISTS folders (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  required_perm TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS documents (
+  id INTEGER PRIMARY KEY,
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  folder_id INTEGER NOT NULL REFERENCES folders(id) ON DELETE CASCADE,
+  file_id INTEGER NOT NULL REFERENCES files(id) ON DELETE CASCADE,
+  title TEXT NOT NULL,
+  uploaded_by INTEGER REFERENCES users(id),
+  created_at TEXT NOT NULL
+);
+
+-- Budget per kategori.
+CREATE TABLE IF NOT EXISTS budgets (
+  company_id INTEGER NOT NULL REFERENCES companies(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('income', 'expense')),
+  category TEXT NOT NULL,
+  amount INTEGER NOT NULL,
+  PRIMARY KEY (company_id, kind, category)
+);
+
+-- Omdömen från riktiga användare. Visas på startsidan först när en admin har godkänt dem.
+CREATE TABLE IF NOT EXISTS testimonials (
+  id INTEGER PRIMARY KEY,
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  author_name TEXT NOT NULL,
+  role_text TEXT NOT NULL DEFAULT '',
+  company_name TEXT NOT NULL DEFAULT '',
+  quote TEXT NOT NULL,
+  approved INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT);
+
+CREATE INDEX IF NOT EXISTS idx_messages_channel ON messages(company_id, channel, id);
+CREATE INDEX IF NOT EXISTS idx_documents_folder ON documents(folder_id);
 `);
+
+// Nya kolumner i befintliga tabeller (för databaser som skapades före en uppdatering).
+function addColumn(table, column, definition) {
+  const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name);
+  if (!cols.includes(column)) db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} ${definition}`);
+}
+addColumn('users', 'is_admin', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('users', 'terms_accepted_at', 'TEXT');
+addColumn('users', 'terms_version', 'TEXT');
+addColumn('companies', 'terms_accepted_at', 'TEXT');
+addColumn('sessions', 'created_at', 'INTEGER');
+addColumn('sessions', 'last_seen', 'INTEGER');
+addColumn('sessions', 'user_agent', "TEXT NOT NULL DEFAULT ''");
+addColumn('sessions', 'ip', "TEXT NOT NULL DEFAULT ''");
+addColumn('transactions', 'receipt_file_id', 'INTEGER');
+addColumn('reports', 'handled', 'INTEGER NOT NULL DEFAULT 0');
+addColumn('companies', 'goal_amount', 'INTEGER');
+addColumn('companies', 'goal_title', 'TEXT');
+addColumn('companies', 'goal_reached_at', 'TEXT');
+addColumn('users', 'onboarding_dismissed', 'INTEGER NOT NULL DEFAULT 0');
+
+const UPLOAD_DIR = path.join(DATA_DIR, 'uploads');
+fs.mkdirSync(UPLOAD_DIR, { recursive: true });
 
 const cache = new Map();
 function stmt(sql) {
@@ -235,4 +332,4 @@ function tx(fn) {
   }
 }
 
-module.exports = { db, get, all, run, tx };
+module.exports = { db, get, all, run, tx, UPLOAD_DIR, DATA_DIR };

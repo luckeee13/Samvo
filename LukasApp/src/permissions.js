@@ -16,17 +16,21 @@ const LIST = [
   { key: 'roles.assign', group: 'Team', label: 'Tilldela roller till medlemmar' },
   { key: 'roles.edit', group: 'Team', label: 'Skapa, ändra och ta bort roller' },
   { key: 'permissions.manage', group: 'Team', label: 'Ändra individuella behörigheter' },
+  { key: 'documents.manage', group: 'Dokument', label: 'Skapa mappar och ta bort andras dokument' },
   { key: 'log.view', group: 'Företag', label: 'Se aktivitetsloggen' },
   { key: 'company.settings', group: 'Företag', label: 'Ändra företagsnamn och inbjudningskod' },
 ];
 
 const KEYS = LIST.map((p) => p.key);
 
+// Det här får alla aktiva medlemmar, oavsett roll. VD kan neka det för en enskild person.
+const BASE_PERMS = ['economy.view', 'products.view', 'sales.register'];
+
 const DEFAULT_ROLES = [
   {
     name: 'Vice VD',
-    description: 'Företagsledning. Samordnar arbetet och har överblick över flera avdelningar.',
-    permissions: ['economy.view', 'products.view', 'sales.register', 'calendar.edit', 'tasks.manage', 'log.view'],
+    description: 'Företagsledning. Har samma behörigheter som VD, men kan inte överlåta VD-rollen.',
+    permissions: 'ALL',
   },
   {
     name: 'Ekonomiansvarig',
@@ -46,7 +50,7 @@ const DEFAULT_ROLES = [
   {
     name: 'Personal- och mötesansvarig',
     description: 'Planerar möten, skickar inbjudningar och för mötesanteckningar.',
-    permissions: ['calendar.edit', 'tasks.manage'],
+    permissions: ['calendar.edit', 'tasks.manage', 'documents.manage'],
   },
   {
     name: 'Medarbetare',
@@ -66,7 +70,9 @@ const DEPARTMENTS = ['Ledning', 'Ekonomi', 'Produkt', 'Marknadsföring', 'Person
 const PAYMENT_METHODS = ['Swish', 'Kontant', 'Kort', 'Faktura', 'Annat'];
 const STOCK_REASONS = ['Inleverans', 'Inventering', 'Svinn', 'Övrigt'];
 
+for (const r of DEFAULT_ROLES) if (r.permissions === 'ALL') r.permissions = [...KEYS];
+
 module.exports = {
-  LIST, KEYS, DEFAULT_ROLES, ECONOMY_CATEGORIES, NON_REVENUE,
+  BASE_PERMS, LIST, KEYS, DEFAULT_ROLES, ECONOMY_CATEGORIES, NON_REVENUE,
   DEPARTMENTS, PAYMENT_METHODS, STOCK_REASONS,
 };

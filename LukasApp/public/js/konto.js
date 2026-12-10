@@ -50,8 +50,14 @@
         <label class="field"><span>Företagsnamn</span><input type="text" name="companyName" maxlength="80" placeholder="Studio UF" required></label>
         <label class="field"><span>Ditt namn</span><input type="text" name="name" maxlength="80" autocomplete="name" required></label>
         <label class="field"><span>E-postadress</span><input type="email" name="email" autocomplete="email" required></label>
-        <label class="field"><span>Lösenord</span><input type="password" name="password" autocomplete="new-password" minlength="8" required><small>Minst 8 tecken.</small></label>
-        <button class="btn wide large" type="submit">Skapa företaget</button>
+        <label class="field"><span>Lösenord</span><input type="password" name="password" autocomplete="new-password" minlength="8" required><small>Minst 8 tecken. Använd inte samma lösenord som på andra sidor.</small></label>
+        <div class="terms">
+          <div class="terms-head"><strong>Villkor och integritetspolicy</strong><span id="terms-progress">0 %</span></div>
+          <div class="terms-box" id="terms-box" tabindex="0" aria-label="Villkor och integritetspolicy"><p class="muted">Laddar villkoren...</p></div>
+          <p class="terms-hint" id="terms-hint">Som VD ansvarar du för företagets arbetsyta. Skrolla igenom hela texten för att kunna godkänna.</p>
+          <label class="check terms-check"><input type="checkbox" name="acceptTerms" id="accept-terms" disabled> <span>Jag har läst och godkänner användarvillkoren och integritetspolicyn, och jag förstår mitt ansvar som VD.</span></label>
+        </div>
+        <button class="btn wide large" type="submit" id="create-btn" disabled>Skapa företaget</button>
       </form>`,
 
     'ga-med': () => `
@@ -64,6 +70,7 @@
         <label class="field"><span>Ditt namn</span><input type="text" name="name" maxlength="80" autocomplete="name" required></label>
         <label class="field"><span>E-postadress</span><input type="email" name="email" autocomplete="email" required></label>
         <label class="field"><span>Lösenord</span><input type="password" name="password" autocomplete="new-password" minlength="8" required><small>Minst 8 tecken. Du loggar sedan in med e-post och lösenord, inte med koden.</small></label>
+        <label class="check terms-check"><input type="checkbox" name="acceptTerms" required> <span>Jag har läst och godkänner <a href="/villkor.html" target="_blank" rel="noopener">användarvillkoren</a> och <a href="/villkor.html#integritet" target="_blank" rel="noopener">integritetspolicyn</a>.</span></label>
         <button class="btn wide large" type="submit">Skicka förfrågan</button>
       </form>`,
 
@@ -87,6 +94,36 @@
     history.replaceState(null, '', url);
     const first = box.querySelector('input');
     if (first) first.focus();
+    if (view === 'skapa') setupTerms();
+  }
+
+  // VD måste skrolla igenom hela villkorstexten innan rutan går att kryssa i.
+  async function setupTerms() {
+    const tbox = document.getElementById('terms-box');
+    const check = document.getElementById('accept-terms');
+    const btn = document.getElementById('create-btn');
+    const progress = document.getElementById('terms-progress');
+    const hint = document.getElementById('terms-hint');
+    try {
+      const res = await fetch('/legal/avtal.html', { cache: 'no-cache' });
+      tbox.innerHTML = await res.text();
+    } catch {
+      tbox.innerHTML = '<p>Villkoren kunde inte laddas. Ladda om sidan.</p>';
+      return;
+    }
+    const update = () => {
+      const max = tbox.scrollHeight - tbox.clientHeight;
+      const pct = max <= 0 ? 100 : Math.min(100, Math.round((tbox.scrollTop / max) * 100));
+      progress.textContent = `${pct} %`;
+      if (pct >= 98 && check.disabled) {
+        check.disabled = false;
+        hint.textContent = 'Du har läst hela texten. Kryssa i rutan för att godkänna.';
+        hint.classList.add('done');
+      }
+    };
+    tbox.addEventListener('scroll', update, { passive: true });
+    check.addEventListener('change', () => { btn.disabled = !check.checked; });
+    update();
   }
 
   function showCreated(data) {
@@ -115,10 +152,11 @@
       </div>`;
   }
 
-  function showNoCompany(user) {
+  function showNoCompany(user, isAdmin) {
     box.innerHTML = `
       <h1>Hej ${esc(user.name)}</h1>
       <p class="muted">Ditt konto är inte med i något företag just nu.</p>
+      ${isAdmin ? '<a class="btn wide large" href="/admin.html" style="margin-bottom:20px">Öppna admin</a>' : ''}
       ${tabs('')}
       <p class="form-note">Välj Skapa företag eller Gå med ovan. Använd samma e-post och lösenord som ditt nuvarande konto.</p>
       <div class="auth-links"><button type="button" data-act="logout">Logga ut</button></div>`;
@@ -129,7 +167,7 @@
       const me = await api('GET', '/api/me');
       if (me.status === 'active') { location.href = '/app.html'; return; }
       if (me.status === 'pending') { showPending(me.pendingCompany); return; }
-      showNoCompany(me.user);
+      showNoCompany(me.user, me.isAdmin);
     } catch (e) {
       const v = new URLSearchParams(location.search).get('vy');
       show(views[v] ? v : 'logga-in');
@@ -143,10 +181,11 @@
       else await check();
     },
     async create(f) {
-      showCreated(await api('POST', '/api/auth/register-company', f));
+      showCreated(await api('POST', '/api/auth/register-company', { ...f, acceptTerms: f.acceptTerms === 'on' }));
     },
     async join(f) {
-      const r = await api('POST', '/api/auth/join', f);
+      if (f.acceptTerms !== 'on') throw new Error('Du måste godkänna villkoren och integritetspolicyn.');
+      const r = await api('POST', '/api/auth/join', { ...f, acceptTerms: true });
       showPending(r.companyName);
     },
     async reset(f) {

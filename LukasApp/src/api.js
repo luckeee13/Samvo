@@ -58,6 +58,7 @@ function password(v) {
   if (v.length > 200) fail(400, 'Lösenordet är för långt.');
   return v;
 }
+const TERMS_VERSION = '2026-12-10';
 const kr = (ore) => `${(ore / 100).toLocaleString('sv-SE', { maximumFractionDigits: 2 })} kr`;
 
 // ---------- Begränsning av försök (inloggning, koder) ----------
@@ -77,7 +78,7 @@ setInterval(() => {
 // ---------- Behörigheter ----------
 function effectivePerms(companyId, userId, isOwner) {
   if (isOwner) return new Set(P.KEYS);
-  const set = new Set();
+  const set = new Set(P.BASE_PERMS);
   const rows = all(
     'SELECT r.permissions FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = ? AND r.company_id = ?',
     userId, companyId,
@@ -90,7 +91,7 @@ function effectivePerms(companyId, userId, isOwner) {
 }
 
 function rolePerms(companyId, userId) {
-  const set = new Set();
+  const set = new Set(P.BASE_PERMS);
   const rows = all(
     'SELECT r.permissions FROM member_roles mr JOIN roles r ON r.id = mr.role_id WHERE mr.user_id = ? AND r.company_id = ?',
     userId, companyId,
@@ -115,7 +116,7 @@ function usersWithPerm(companyId, perm) {
 }
 
 function visibleAreas(ctx) {
-  const areas = ['team', 'calendar', 'tasks', 'settings'];
+  const areas = ['team', 'calendar', 'tasks', 'settings', 'documents'];
   if (ctx.can('economy.view')) areas.push('economy');
   if (ctx.can('products.view')) areas.push('products');
   return areas;
@@ -204,8 +205,11 @@ function loadContext(req) {
   ctx.can = (p) => ctx.isOwner || ctx.perms.has(p);
   const session = auth.readSession(req);
   if (!session) return ctx;
-  ctx.user = get('SELECT id, email, name FROM users WHERE id = ?', session.user_id) || null;
+  ctx.user = get('SELECT id, email, name, is_admin FROM users WHERE id = ?', session.user_id) || null;
   if (!ctx.user) return ctx;
+  ctx.session = session;
+  ctx.isAdmin = ctx.user.is_admin === 1;
+  delete ctx.user.is_admin;
   ctx.membership = get('SELECT * FROM memberships WHERE user_id = ?', ctx.user.id) || null;
   if (ctx.membership && ctx.membership.status === 'active') {
     ctx.company = get('SELECT * FROM companies WHERE id = ?', ctx.membership.company_id);
@@ -238,7 +242,27 @@ function readJson(req) {
   });
 }
 
+// Läser en binär fil (uppladdning). Max 10 MB.
+function readRaw(req, max = 10 * 1024 * 1024) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const chunks = [];
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > max) { reject(new HttpError(413, 'Filen är för stor. Max 10 MB.')); req.destroy(); return; }
+      chunks.push(c);
+    });
+    req.on('end', () => resolve(Buffer.concat(chunks)));
+    req.on('error', reject);
+  });
+}
+
 function send(res, status, data) {
+  if (data && data.__raw) {
+    res.writeHead(status, { 'Cache-Control': 'private, no-store', ...data.headers });
+    res.end(data.body);
+    return;
+  }
   const body = JSON.stringify(data);
   res.writeHead(status, {
     'Content-Type': 'application/json; charset=utf-8',
@@ -260,7 +284,11 @@ async function handleApi(req, res, url) {
         try { host = new URL(origin).host; } catch { /* ogiltig origin */ }
         if (host !== req.headers.host) fail(403, 'Otillåten förfrågan.');
       }
-      body = await readJson(req);
+      if (route.opts.raw) {
+        // Uppladdning: kräver en egen rubrik som bara vår egen sida skickar (skydd mot CSRF).
+        if (req.headers['x-samvo-upload'] !== '1') fail(403, 'Otillåten förfrågan.');
+        body = await readRaw(req);
+      } else body = await readJson(req);
     }
     const match = url.pathname.match(route.re);
     const params = {};
@@ -274,6 +302,7 @@ async function handleApi(req, res, url) {
     if (need === 'member' && !ctx.company) fail(403, 'Du har inte tillgång till ett företag ännu.');
     if (route.opts.perm && !ctx.can(route.opts.perm)) fail(403, 'Du saknar behörighet för detta.');
     if (route.opts.owner && !ctx.isOwner) fail(403, 'Bara VD kan göra detta.');
+    if (route.opts.admin && !ctx.isAdmin) fail(403, 'Bara administratörer har tillgång.');
 
     const result = await route.handler(ctx);
     send(res, 200, result === undefined ? { ok: true } : result);
@@ -304,18 +333,20 @@ async function findOrCreateUser(b) {
 on('POST', '/api/auth/register-company', { auth: 'none' }, async (ctx) => {
   limit(`register:${ctx.ip}`, 10);
   const companyName = text(ctx.body.companyName, 'Företagsnamn', { required: true, max: 80 });
+  if (ctx.body.acceptTerms !== true) fail(400, 'Du måste läsa och godkänna villkoren och integritetspolicyn.');
   const u = await findOrCreateUser(ctx.body);
   const result = tx(() => {
     const userId = u.userId ?? run('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)', u.mail, u.name, u.hash, now()).id;
     const code = makeInviteCode(companyName);
-    const companyId = run('INSERT INTO companies (name, kind, owner_id, invite_code, created_at) VALUES (?, ?, ?, ?, ?)', companyName, 'uf', userId, code, now()).id;
+    const companyId = run('INSERT INTO companies (name, kind, owner_id, invite_code, created_at, terms_accepted_at) VALUES (?, ?, ?, ?, ?, ?)', companyName, 'uf', userId, code, now(), now()).id;
+    run('UPDATE users SET terms_accepted_at = ?, terms_version = ? WHERE id = ?', now(), TERMS_VERSION, userId);
     run("INSERT INTO memberships (company_id, user_id, status, created_at, approved_at) VALUES (?, ?, 'active', ?, ?)", companyId, userId, now(), now());
     seedRoles(companyId);
     run('INSERT INTO activity (company_id, user_id, area, action, summary, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       companyId, userId, 'settings', 'company.create', `Skapade företaget ${companyName}`, now());
     return { userId, code };
   });
-  auth.startSession(ctx.res, result.userId);
+  auth.startSession(ctx.res, result.userId, ctx.req);
   return { inviteCode: result.code, companyName };
 });
 
@@ -324,16 +355,18 @@ on('POST', '/api/auth/join', { auth: 'none' }, async (ctx) => {
   const code = text(ctx.body.code, 'Inbjudningskod', { required: true, max: 30 }).toUpperCase().replace(/\s/g, '');
   const company = get('SELECT * FROM companies WHERE invite_code = ?', code);
   if (!company) fail(404, 'Ingen företagsgrupp har den koden. Kontrollera koden med er VD.');
+  if (ctx.body.acceptTerms !== true) fail(400, 'Du måste godkänna villkoren och integritetspolicyn.');
   const u = await findOrCreateUser(ctx.body);
   const userId = tx(() => {
     const id = u.userId ?? run('INSERT INTO users (email, name, password_hash, created_at) VALUES (?, ?, ?, ?)', u.mail, u.name, u.hash, now()).id;
     run("INSERT INTO memberships (company_id, user_id, status, created_at) VALUES (?, ?, 'pending', ?)", company.id, id, now());
+    run('UPDATE users SET terms_accepted_at = ?, terms_version = ? WHERE id = ?', now(), TERMS_VERSION, id);
     run('INSERT INTO activity (company_id, user_id, area, action, summary, created_at) VALUES (?, ?, ?, ?, ?, ?)',
       company.id, id, 'team', 'member.request', 'Ansökte om att gå med', now());
     notify(company.id, usersWithPerm(company.id, 'members.manage'), `${u.name} vill gå med i företaget.`, '#/team');
     return id;
   });
-  auth.startSession(ctx.res, userId);
+  auth.startSession(ctx.res, userId, ctx.req);
   return { status: 'pending', companyName: company.name };
 });
 
@@ -344,7 +377,7 @@ on('POST', '/api/auth/login', { auth: 'none' }, async (ctx) => {
   const user = get('SELECT * FROM users WHERE email = ?', mail);
   const ok = user ? await auth.verifyPassword(pw, user.password_hash) : await auth.fakeVerify(pw);
   if (!ok) fail(401, 'Fel e-postadress eller lösenord.');
-  auth.startSession(ctx.res, user.id);
+  auth.startSession(ctx.res, user.id, ctx.req);
   const m = get('SELECT status FROM memberships WHERE user_id = ?', user.id);
   return { status: m ? m.status : 'none' };
 });
@@ -381,6 +414,7 @@ on('GET', '/api/me', { auth: 'user' }, (ctx) => {
     status: ctx.membership ? ctx.membership.status : 'none',
     company: null,
     isOwner: ctx.isOwner,
+    isAdmin: ctx.isAdmin,
     permissions: [...ctx.perms],
   };
   if (ctx.membership && ctx.membership.status === 'pending') {
@@ -442,7 +476,8 @@ on('GET', '/api/dashboard', {}, (ctx) => {
       "SELECT COALESCE(SUM(CASE WHEN kind = 'income' THEN amount END), 0) inc, COALESCE(SUM(CASE WHEN kind = 'expense' THEN amount END), 0) exp FROM transactions WHERE company_id = ?",
       cid,
     );
-    out.economy = { balance: t.inc - t.exp, income: t.inc, expense: t.exp };
+    const nonRev = get("SELECT COALESCE(SUM(amount), 0) s FROM transactions WHERE company_id = ? AND kind = 'income' AND category IN ('Insatskapital', 'Ingående saldo')", cid).s;
+    out.economy = { balance: t.inc - t.exp, income: t.inc - nonRev, expense: t.exp, result: t.inc - nonRev - t.exp };
   }
   if (ctx.can('products.view')) {
     const p = get('SELECT COUNT(*) n, COALESCE(SUM(stock), 0) stock FROM products WHERE company_id = ?', cid);
@@ -458,7 +493,56 @@ on('GET', '/api/dashboard', {}, (ctx) => {
      WHERE a.company_id = ? AND a.area IN (${areas.map(() => '?').join(',')}) ORDER BY a.id DESC LIMIT 8`,
     cid, ...areas,
   );
+  // Försäljningsmål
+  const c = get('SELECT goal_amount, goal_title, goal_reached_at FROM companies WHERE id = ?', cid);
+  out.goal = c.goal_amount ? { amount: c.goal_amount, title: c.goal_title || 'Försäljningsmål', progress: revenueOf(cid), reachedAt: c.goal_reached_at } : null;
+  out.canSetGoal = ctx.can('company.settings') || ctx.can('economy.edit');
+  // Välkomstflöde för nya företag (kan hoppas över)
+  const me = get('SELECT onboarding_dismissed FROM users WHERE id = ?', ctx.user.id);
+  if (!me.onboarding_dismissed && (ctx.isOwner || ctx.can('members.manage'))) {
+    const has = (sql) => Boolean(get(sql, cid));
+    out.onboarding = [
+      { key: 'invite', label: 'Bjud in teamet', text: 'Dela inbjudningskoden med resten av gruppen.', link: '#/team', done: out.memberCount > 1 || has("SELECT 1 FROM memberships WHERE company_id = ? AND status = 'pending'") },
+      { key: 'roles', label: 'Dela ut roller', text: 'Ge varje person rätt behörigheter.', link: '#/team', done: has('SELECT 1 FROM member_roles WHERE company_id = ?') },
+      { key: 'product', label: 'Lägg in första produkten', text: 'Pris, inköpspris och hur många ni har.', link: '#/produkter', done: has('SELECT 1 FROM products WHERE company_id = ?') },
+      { key: 'goal', label: 'Sätt ett försäljningsmål', text: 'Något att sträva mot tillsammans.', link: '#/oversikt?mal=1', done: Boolean(c.goal_amount) },
+      { key: 'budget', label: 'Gör en budget', text: 'Räkna med intäkter och kostnader.', link: '#/ekonomi', done: has('SELECT 1 FROM budgets WHERE company_id = ?') },
+      { key: 'meeting', label: 'Boka första mötet', text: 'Samla gruppen och fördela uppgifter.', link: '#/kalender', done: has('SELECT 1 FROM events WHERE company_id = ?') },
+    ];
+  }
   return out;
+});
+
+function revenueOf(companyId) {
+  return get("SELECT COALESCE(SUM(amount), 0) s FROM transactions WHERE company_id = ? AND kind = 'income' AND category NOT IN ('Insatskapital', 'Ingående saldo')", companyId).s;
+}
+
+// Kollas efter varje inkomst. När målet nås första gången får alla en notis.
+function checkGoal(ctx) {
+  const c = get('SELECT goal_amount, goal_title, goal_reached_at FROM companies WHERE id = ?', ctx.company.id);
+  if (!c.goal_amount || c.goal_reached_at || revenueOf(ctx.company.id) < c.goal_amount) return;
+  run('UPDATE companies SET goal_reached_at = ? WHERE id = ?', now(), ctx.company.id);
+  log(ctx, 'economy', 'goal.reached', `Företaget nådde målet ${c.goal_title || 'Försäljningsmål'} (${kr(c.goal_amount)})`);
+  notify(ctx.company.id, activeMemberIds(ctx.company.id), `Ni har nått målet ${c.goal_title || 'Försäljningsmål'} på ${kr(c.goal_amount)}.`, '#/oversikt');
+}
+
+on('PUT', '/api/company/goal', {}, (ctx) => {
+  if (!ctx.can('company.settings') && !ctx.can('economy.edit')) fail(403, 'Du saknar behörighet att ändra målet.');
+  const amount = ctx.body.amount === '' || ctx.body.amount == null ? 0 : money(ctx.body.amount, 'Mål');
+  const title = text(ctx.body.title, 'Namn på målet', { max: 60 }) || 'Försäljningsmål';
+  const old = get('SELECT goal_amount, goal_title FROM companies WHERE id = ?', ctx.company.id);
+  tx(() => {
+    run('UPDATE companies SET goal_amount = ?, goal_title = ?, goal_reached_at = NULL WHERE id = ?', amount || null, title, ctx.company.id);
+    log(ctx, 'economy', 'goal.update', amount ? `Satte målet ${title} till ${kr(amount)}` : 'Tog bort försäljningsmålet', {
+      oldValue: old.goal_amount ? { mål: old.goal_title, belopp: kr(old.goal_amount) } : undefined,
+      newValue: amount ? { mål: title, belopp: kr(amount) } : undefined,
+    });
+    checkGoal(ctx);
+  });
+});
+
+on('POST', '/api/onboarding/dismiss', {}, (ctx) => {
+  run('UPDATE users SET onboarding_dismissed = 1 WHERE id = ?', ctx.user.id);
 });
 
 // =====================================================================
@@ -715,7 +799,7 @@ on('POST', '/api/company/invite-code', { perm: 'company.settings' }, (ctx) => {
 on('GET', '/api/economy', { perm: 'economy.view' }, (ctx) => {
   const cid = ctx.company.id;
   const transactions = all(
-    `SELECT t.id, t.kind, t.amount, t.category, t.description, t.date, t.sale_id, t.created_at, u.name created_by_name
+    `SELECT t.id, t.kind, t.amount, t.category, t.description, t.date, t.sale_id, t.receipt_file_id, t.created_at, u.name created_by_name
      FROM transactions t LEFT JOIN users u ON u.id = t.created_by WHERE t.company_id = ? ORDER BY t.date DESC, t.id DESC LIMIT 1000`,
     cid,
   );
@@ -749,16 +833,18 @@ on('POST', '/api/transactions', { perm: 'economy.edit' }, (ctx) => {
   const category = oneOf(ctx.body.category, P.ECONOMY_CATEGORIES[kind], 'Kategori');
   const description = text(ctx.body.description, 'Beskrivning', { max: 200 });
   const d = date(ctx.body.date || localDate(), 'Datum');
+  const receipt = ctx.body.receipt_file_id ? Number(ctx.body.receipt_file_id) : null;
+  if (receipt && !get("SELECT 1 FROM files WHERE id = ? AND company_id = ? AND kind = 'receipt'", receipt, ctx.company.id)) fail(400, 'Kvittot hittades inte.');
   tx(() => {
-    const id = run('INSERT INTO transactions (company_id, kind, amount, category, description, date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-      ctx.company.id, kind, amount, category, description, d, ctx.user.id, now()).id;
+    const id = run('INSERT INTO transactions (company_id, kind, amount, category, description, date, receipt_file_id, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      ctx.company.id, kind, amount, category, description, d, receipt, ctx.user.id, now()).id;
     const word = kind === 'income' ? 'inkomst' : 'utgift';
     log(ctx, 'economy', `transaction.${kind}`, `Registrerade ${word} ${kind === 'income' ? '+' : '−'}${kr(amount)} (${category}${description ? `: ${description}` : ''})`, {
       ref: `transaction:${id}`, newValue: { typ: word, belopp: kr(amount), kategori: category, beskrivning: description, datum: d },
     });
     if (kind === 'expense') {
       notify(ctx.company.id, usersWithPerm(ctx.company.id, 'economy.view'), `${ctx.user.name} registrerade en utgift på ${kr(amount)} (${category}).`, '#/ekonomi', ctx.user.id);
-    }
+    } else checkGoal(ctx);
   });
 });
 
@@ -889,10 +975,8 @@ on('POST', '/api/sales', { perm: 'sales.register' }, (ctx) => {
   const received = b.received === undefined || b.received === '' ? total : money(b.received, 'Mottagen betalning');
   const method = oneOf(b.method, P.PAYMENT_METHODS, 'Betalsätt');
   const d = date(b.date || localDate(), 'Datum');
-  const toEconomy = b.toEconomy === true;
-  if (toEconomy && !ctx.can('economy.edit')) {
-    fail(403, 'Du saknar behörighet att registrera i ekonomin. Avmarkera rutan, så kan ekonomiansvarig lägga in betalningen.');
-  }
+  // En försäljning bokas som inkomst för alla som får registrera försäljning, så att kassan alltid stämmer.
+  const toEconomy = b.toEconomy !== false;
   return tx(() => {
     const saleId = run(
       'INSERT INTO sales (company_id, product_id, product_name, qty, unit_price, total, received, method, date, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
@@ -915,7 +999,10 @@ on('POST', '/api/sales', { perm: 'sales.register' }, (ctx) => {
       });
     }
     warnLowStock(ctx, p, newStock);
-    return { saleId, transactionId };
+    const before = get('SELECT goal_reached_at FROM companies WHERE id = ?', ctx.company.id).goal_reached_at;
+    if (transactionId) checkGoal(ctx);
+    const goalReached = !before && Boolean(get('SELECT goal_reached_at FROM companies WHERE id = ?', ctx.company.id).goal_reached_at);
+    return { saleId, transactionId, goalReached };
   });
 });
 
@@ -1139,6 +1226,7 @@ on('GET', '/api/notifications', {}, (ctx) => {
   return {
     notifications: all('SELECT id, text, link, read, created_at FROM notifications WHERE user_id = ? AND company_id = ? ORDER BY id DESC LIMIT 40', ctx.user.id, cid),
     unread: get('SELECT COUNT(*) n FROM notifications WHERE user_id = ? AND company_id = ? AND read = 0', ctx.user.id, cid).n,
+    chatUnread: chatUnread(ctx),
   };
 });
 
@@ -1195,5 +1283,521 @@ on('POST', '/api/reports', { auth: 'none' }, (ctx) => {
 
   return { id };
 });
+
+// =====================================================================
+// Filer (kvitton, dokument, bilder och filer i chatten)
+// =====================================================================
+const fs = require('node:fs');
+const path = require('node:path');
+const { UPLOAD_DIR } = require('./db');
+
+const ALLOWED_MIME = {
+  'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp', 'image/gif': 'gif',
+  'application/pdf': 'pdf', 'text/plain': 'txt', 'text/csv': 'csv',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'xlsx',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
+};
+const COMPANY_QUOTA = 500 * 1024 * 1024;
+
+// Kontrollerar att filens innehåll stämmer med typen, så att ingen kan maskera en annan fil.
+function contentMatches(mime, buf) {
+  const starts = (...bytes) => bytes.every((b, i) => buf[i] === b);
+  switch (mime) {
+    case 'image/jpeg': return starts(0xff, 0xd8, 0xff);
+    case 'image/png': return starts(0x89, 0x50, 0x4e, 0x47);
+    case 'image/gif': return starts(0x47, 0x49, 0x46, 0x38);
+    case 'image/webp': return buf.slice(0, 4).toString() === 'RIFF' && buf.slice(8, 12).toString() === 'WEBP';
+    case 'application/pdf': return buf.slice(0, 5).toString() === '%PDF-';
+    case 'text/plain': case 'text/csv': return !buf.includes(0);
+    default: return starts(0x50, 0x4b, 0x03, 0x04); // docx, xlsx, pptx är zip-filer
+  }
+}
+
+function deleteStoredFile(file) {
+  if (!file) return;
+  try { fs.unlinkSync(path.join(UPLOAD_DIR, file.stored)); } catch { /* redan borta */ }
+}
+
+on('POST', '/api/files', { raw: true }, (ctx) => {
+  limit(`upload:${ctx.user.id}`, 60, 60 * 60 * 1000);
+  const kind = oneOf(ctx.query.get('kind'), ['receipt', 'document', 'chat'], 'Filtyp');
+  if (kind === 'receipt' && !ctx.can('economy.edit')) fail(403, 'Du saknar behörighet att ladda upp kvitton.');
+  const mime = String(ctx.req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+  const ext = ALLOWED_MIME[mime];
+  if (!ext) fail(415, 'Den filtypen stöds inte. Använd bild, PDF, Word, Excel, PowerPoint eller text.');
+  const buf = ctx.body;
+  if (!buf.length) fail(400, 'Filen är tom.');
+  if (!contentMatches(mime, buf)) fail(400, 'Filens innehåll stämmer inte med filtypen.');
+  let name = 'fil';
+  try { name = decodeURIComponent(String(ctx.req.headers['x-filename'] || 'fil')); } catch { /* behåll standardnamn */ }
+  name = name.replace(/[\\/\r\n"<>]/g, '_').trim().slice(0, 120) || 'fil';
+  const used = get('SELECT COALESCE(SUM(size), 0) s FROM files WHERE company_id = ?', ctx.company.id).s;
+  if (used + buf.length > COMPANY_QUOTA) fail(413, 'Företagets lagringsutrymme är fullt (500 MB). Ta bort gamla filer först.');
+  const stored = `${crypto.randomBytes(16).toString('hex')}.${ext}`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, stored), buf);
+  const id = run('INSERT INTO files (company_id, uploaded_by, kind, name, mime, size, stored, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    ctx.company.id, ctx.user.id, kind, name, mime, buf.length, stored, now()).id;
+  return { id, name, mime, size: buf.length };
+});
+
+function canSeeFile(ctx, f) {
+  if (!f || f.company_id !== ctx.company.id) return false;
+  if (f.kind === 'receipt') return ctx.can('economy.view') || f.uploaded_by === ctx.user.id;
+  if (f.kind === 'document') {
+    const d = get('SELECT f.required_perm FROM documents d JOIN folders f ON f.id = d.folder_id WHERE d.file_id = ?', f.id);
+    if (!d) return f.uploaded_by === ctx.user.id;
+    return !d.required_perm || ctx.can(d.required_perm);
+  }
+  const m = get('SELECT channel FROM messages WHERE file_id = ? AND company_id = ?', f.id, ctx.company.id);
+  if (!m) return f.uploaded_by === ctx.user.id;
+  return m.channel === 'group' || m.channel.split(':').slice(1).map(Number).includes(ctx.user.id);
+}
+
+on('GET', '/api/files/:id', {}, (ctx) => {
+  const f = get('SELECT * FROM files WHERE id = ?', ctx.params.id);
+  if (!canSeeFile(ctx, f)) fail(404, 'Filen hittades inte.');
+  let body;
+  try { body = fs.readFileSync(path.join(UPLOAD_DIR, f.stored)); } catch { fail(404, 'Filen saknas på servern.'); }
+  const inline = /^image\/|^application\/pdf$/.test(f.mime) && ctx.query.get('download') !== '1';
+  return {
+    __raw: true,
+    body,
+    headers: {
+      'Content-Type': f.mime,
+      'Content-Length': body.length,
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(f.name)}`,
+      'Content-Security-Policy': "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox",
+      'X-Content-Type-Options': 'nosniff',
+    },
+  };
+});
+
+const fileInfo = (id) => (id ? get('SELECT id, name, mime, size FROM files WHERE id = ?', id) || null : null);
+
+// =====================================================================
+// Chatt: gruppchatt och privata meddelanden
+// =====================================================================
+function channelFor(ctx, withValue) {
+  if (withValue === 'group' || withValue === undefined || withValue === null || withValue === '') return 'group';
+  const other = Number(withValue);
+  if (!Number.isInteger(other) || other === ctx.user.id || !activeMemberIds(ctx.company.id).includes(other)) fail(400, 'Personen är inte medlem i företaget.');
+  return `dm:${Math.min(other, ctx.user.id)}:${Math.max(other, ctx.user.id)}`;
+}
+
+function unreadIn(ctx, channel) {
+  const r = get('SELECT last_id FROM chat_reads WHERE user_id = ? AND channel = ?', ctx.user.id, channel);
+  return get('SELECT COUNT(*) n FROM messages WHERE company_id = ? AND channel = ? AND id > ? AND user_id != ?',
+    ctx.company.id, channel, r ? r.last_id : 0, ctx.user.id).n;
+}
+
+function chatUnread(ctx) {
+  let total = unreadIn(ctx, 'group');
+  for (const id of activeMemberIds(ctx.company.id)) {
+    if (id !== ctx.user.id) total += unreadIn(ctx, `dm:${Math.min(id, ctx.user.id)}:${Math.max(id, ctx.user.id)}`);
+  }
+  return total;
+}
+
+on('GET', '/api/chat', {}, (ctx) => {
+  const last = (ch) => get('SELECT m.body, m.file_id, m.created_at, u.name FROM messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.company_id = ? AND m.channel = ? ORDER BY m.id DESC LIMIT 1', ctx.company.id, ch) || null;
+  const channels = [{ with: 'group', name: ctx.company.name, group: true, last: last('group'), unread: unreadIn(ctx, 'group') }];
+  const members = all("SELECT u.id, u.name FROM memberships m JOIN users u ON u.id = m.user_id WHERE m.company_id = ? AND m.status = 'active' AND u.id != ? ORDER BY u.name COLLATE NOCASE", ctx.company.id, ctx.user.id);
+  for (const m of members) {
+    const ch = `dm:${Math.min(m.id, ctx.user.id)}:${Math.max(m.id, ctx.user.id)}`;
+    channels.push({ with: String(m.id), name: m.name, group: false, last: last(ch), unread: unreadIn(ctx, ch) });
+  }
+  return { channels };
+});
+
+on('GET', '/api/chat/messages', {}, (ctx) => {
+  const channel = channelFor(ctx, ctx.query.get('with'));
+  const after = Number(ctx.query.get('after')) || 0;
+  const rows = after
+    ? all('SELECT m.id, m.user_id, m.body, m.file_id, m.created_at, u.name FROM messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.company_id = ? AND m.channel = ? AND m.id > ? ORDER BY m.id LIMIT 200', ctx.company.id, channel, after)
+    : all('SELECT * FROM (SELECT m.id, m.user_id, m.body, m.file_id, m.created_at, u.name FROM messages m LEFT JOIN users u ON u.id = m.user_id WHERE m.company_id = ? AND m.channel = ? ORDER BY m.id DESC LIMIT 200) ORDER BY id', ctx.company.id, channel);
+  for (const r of rows) r.file = fileInfo(r.file_id);
+  const maxId = rows.length ? rows[rows.length - 1].id : 0;
+  if (maxId) {
+    run('INSERT INTO chat_reads (user_id, channel, last_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)', ctx.user.id, channel, maxId);
+  }
+  return { messages: rows };
+});
+
+on('POST', '/api/chat/messages', {}, (ctx) => {
+  limit(`chat:${ctx.user.id}`, 120, 60 * 1000);
+  const channel = channelFor(ctx, ctx.body.with);
+  const body = text(ctx.body.body, 'Meddelande', { max: 2000 });
+  const fileId = ctx.body.file_id ? Number(ctx.body.file_id) : null;
+  if (fileId && !get("SELECT 1 FROM files WHERE id = ? AND company_id = ? AND kind = 'chat' AND uploaded_by = ?", fileId, ctx.company.id, ctx.user.id)) fail(400, 'Filen hittades inte.');
+  if (!body && !fileId) fail(400, 'Skriv ett meddelande eller bifoga en fil.');
+  const id = run('INSERT INTO messages (company_id, channel, user_id, body, file_id, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ctx.company.id, channel, ctx.user.id, body, fileId, now()).id;
+  run('INSERT INTO chat_reads (user_id, channel, last_id) VALUES (?, ?, ?) ON CONFLICT(user_id, channel) DO UPDATE SET last_id = MAX(last_id, excluded.last_id)', ctx.user.id, channel, id);
+  if (channel !== 'group') {
+    const other = channel.split(':').slice(1).map(Number).find((x) => x !== ctx.user.id);
+    const link = `#/meddelanden?med=${ctx.user.id}`;
+    // En olästa notis per avsändare räcker, så att ingen får hundra notiser.
+    if (!get('SELECT 1 FROM notifications WHERE user_id = ? AND link = ? AND read = 0', other, link)) {
+      notify(ctx.company.id, [other], `Nytt meddelande från ${ctx.user.name}.`, link);
+    }
+  }
+  return { id };
+});
+
+on('DELETE', '/api/chat/messages/:id', {}, (ctx) => {
+  const m = get('SELECT * FROM messages WHERE id = ? AND company_id = ?', ctx.params.id, ctx.company.id);
+  if (!m) fail(404, 'Meddelandet hittades inte.');
+  if (m.user_id !== ctx.user.id && !ctx.can('members.manage')) fail(403, 'Du kan bara ta bort dina egna meddelanden.');
+  const f = m.file_id ? get('SELECT * FROM files WHERE id = ?', m.file_id) : null;
+  tx(() => {
+    run('DELETE FROM messages WHERE id = ?', m.id);
+    if (f) run('DELETE FROM files WHERE id = ?', f.id);
+  });
+  deleteStoredFile(f);
+});
+
+// =====================================================================
+// Dokumentbank
+// =====================================================================
+const DEFAULT_FOLDERS = [
+  ['Avtal', null], ['Mötesprotokoll', null], ['Produktinformation', null],
+  ['Presentationer', null], ['Budget och ekonomi', 'economy.view'],
+];
+const FOLDER_PERMS = [null, 'economy.view', 'products.view', 'members.manage', 'documents.manage'];
+
+function folderOf(ctx, id) {
+  const f = get('SELECT * FROM folders WHERE id = ? AND company_id = ?', id, ctx.company.id);
+  if (!f || (f.required_perm && !ctx.can(f.required_perm))) fail(404, 'Mappen hittades inte.');
+  return f;
+}
+
+on('GET', '/api/documents', {}, (ctx) => {
+  if (!get('SELECT 1 FROM folders WHERE company_id = ?', ctx.company.id)) {
+    tx(() => { for (const [name, perm] of DEFAULT_FOLDERS) run('INSERT INTO folders (company_id, name, required_perm, created_at) VALUES (?, ?, ?, ?)', ctx.company.id, name, perm, now()); });
+  }
+  const folders = all('SELECT * FROM folders WHERE company_id = ? ORDER BY name COLLATE NOCASE', ctx.company.id)
+    .filter((f) => !f.required_perm || ctx.can(f.required_perm));
+  for (const f of folders) {
+    f.documents = all(
+      `SELECT d.id, d.title, d.created_at, d.uploaded_by, u.name uploaded_by_name, fl.id file_id, fl.name file_name, fl.mime, fl.size
+       FROM documents d JOIN files fl ON fl.id = d.file_id LEFT JOIN users u ON u.id = d.uploaded_by WHERE d.folder_id = ? ORDER BY d.id DESC`,
+      f.id,
+    );
+  }
+  return { folders, permOptions: FOLDER_PERMS };
+});
+
+function folderInput(ctx) {
+  const name = text(ctx.body.name, 'Mappnamn', { required: true, max: 60 });
+  const perm = ctx.body.required_perm || null;
+  if (!FOLDER_PERMS.includes(perm)) fail(400, 'Ogiltig behörighet.');
+  if (perm) assertGrantable(ctx, [perm]);
+  return { name, perm };
+}
+
+on('POST', '/api/folders', { perm: 'documents.manage' }, (ctx) => {
+  const f = folderInput(ctx);
+  tx(() => {
+    run('INSERT INTO folders (company_id, name, required_perm, created_at) VALUES (?, ?, ?, ?)', ctx.company.id, f.name, f.perm, now());
+    log(ctx, 'documents', 'folder.create', `Skapade mappen ${f.name}`);
+  });
+});
+
+on('PUT', '/api/folders/:id', { perm: 'documents.manage' }, (ctx) => {
+  const old = folderOf(ctx, ctx.params.id);
+  const f = folderInput(ctx);
+  tx(() => {
+    run('UPDATE folders SET name = ?, required_perm = ? WHERE id = ?', f.name, f.perm, old.id);
+    log(ctx, 'documents', 'folder.update', `Ändrade mappen ${f.name}`, { oldValue: { namn: old.name }, newValue: { namn: f.name } });
+  });
+});
+
+on('DELETE', '/api/folders/:id', { perm: 'documents.manage' }, (ctx) => {
+  const f = folderOf(ctx, ctx.params.id);
+  const files = all('SELECT fl.* FROM documents d JOIN files fl ON fl.id = d.file_id WHERE d.folder_id = ?', f.id);
+  tx(() => {
+    run('DELETE FROM folders WHERE id = ?', f.id);
+    for (const fl of files) run('DELETE FROM files WHERE id = ?', fl.id);
+    log(ctx, 'documents', 'folder.delete', `Tog bort mappen ${f.name} med ${files.length} dokument`);
+  });
+  files.forEach(deleteStoredFile);
+});
+
+on('POST', '/api/documents', {}, (ctx) => {
+  const folder = folderOf(ctx, Number(ctx.body.folder_id));
+  const fileId = Number(ctx.body.file_id);
+  const file = get("SELECT * FROM files WHERE id = ? AND company_id = ? AND kind = 'document' AND uploaded_by = ?", fileId, ctx.company.id, ctx.user.id);
+  if (!file) fail(400, 'Filen hittades inte.');
+  const title = text(ctx.body.title || file.name, 'Titel', { required: true, max: 120 });
+  tx(() => {
+    run('INSERT INTO documents (company_id, folder_id, file_id, title, uploaded_by, created_at) VALUES (?, ?, ?, ?, ?, ?)', ctx.company.id, folder.id, file.id, title, ctx.user.id, now());
+    log(ctx, 'documents', 'document.create', `Laddade upp ${title} i ${folder.name}`);
+  });
+});
+
+on('DELETE', '/api/documents/:id', {}, (ctx) => {
+  const d = get('SELECT d.*, f.name folder_name, f.required_perm FROM documents d JOIN folders f ON f.id = d.folder_id WHERE d.id = ? AND d.company_id = ?', ctx.params.id, ctx.company.id);
+  if (!d || (d.required_perm && !ctx.can(d.required_perm))) fail(404, 'Dokumentet hittades inte.');
+  if (d.uploaded_by !== ctx.user.id && !ctx.can('documents.manage')) fail(403, 'Du kan bara ta bort dokument som du själv har laddat upp.');
+  const file = get('SELECT * FROM files WHERE id = ?', d.file_id);
+  tx(() => {
+    run('DELETE FROM documents WHERE id = ?', d.id);
+    run('DELETE FROM files WHERE id = ?', d.file_id);
+    log(ctx, 'documents', 'document.delete', `Tog bort ${d.title} från ${d.folder_name}`);
+  });
+  deleteStoredFile(file);
+});
+
+// =====================================================================
+// Budget mot utfall
+// =====================================================================
+function budgetRows(ctx) {
+  const budgets = all('SELECT kind, category, amount FROM budgets WHERE company_id = ?', ctx.company.id);
+  const actual = all('SELECT kind, category, SUM(amount) total FROM transactions WHERE company_id = ? GROUP BY kind, category', ctx.company.id);
+  const rows = [];
+  for (const kind of ['income', 'expense']) {
+    for (const category of P.ECONOMY_CATEGORIES[kind]) {
+      const b = budgets.find((x) => x.kind === kind && x.category === category);
+      const a = actual.find((x) => x.kind === kind && x.category === category);
+      if (b || a) rows.push({ kind, category, budget: b ? b.amount : 0, actual: a ? a.total : 0 });
+    }
+  }
+  return rows;
+}
+
+on('GET', '/api/budgets', { perm: 'economy.view' }, (ctx) => ({ rows: budgetRows(ctx) }));
+
+on('PUT', '/api/budgets', { perm: 'economy.edit' }, (ctx) => {
+  if (!Array.isArray(ctx.body.items)) fail(400, 'Budgeten är ogiltig.');
+  const items = ctx.body.items.map((it) => {
+    const kind = oneOf(it.kind, ['income', 'expense'], 'Typ');
+    return { kind, category: oneOf(it.category, P.ECONOMY_CATEGORIES[kind], 'Kategori'), amount: money(it.amount === '' || it.amount == null ? 0 : it.amount, 'Belopp') };
+  });
+  const before = all('SELECT kind, category, amount FROM budgets WHERE company_id = ?', ctx.company.id);
+  const view = (list) => Object.fromEntries(list.filter((x) => x.amount > 0).map((x) => [`${x.kind === 'income' ? 'Inkomst' : 'Utgift'}: ${x.category}`, kr(x.amount)]));
+  tx(() => {
+    run('DELETE FROM budgets WHERE company_id = ?', ctx.company.id);
+    for (const it of items) if (it.amount > 0) run('INSERT INTO budgets (company_id, kind, category, amount) VALUES (?, ?, ?, ?)', ctx.company.id, it.kind, it.category, it.amount);
+    log(ctx, 'economy', 'budget.update', 'Uppdaterade budgeten', { oldValue: view(before), newValue: view(items) });
+  });
+});
+
+// =====================================================================
+// Export av ekonomin (öppnas i Excel)
+// =====================================================================
+on('GET', '/api/economy/export', { perm: 'economy.view' }, (ctx) => {
+  const cid = ctx.company.id;
+  const rows = all(
+    `SELECT t.date, t.kind, t.category, t.description, t.amount, t.created_at, u.name created_by_name, t.receipt_file_id
+     FROM transactions t LEFT JOIN users u ON u.id = t.created_by WHERE t.company_id = ? ORDER BY t.date, t.id`, cid,
+  );
+  const num = (ore) => (ore / 100).toFixed(2).replace('.', ',');
+  const cell = (v) => {
+    let s = String(v ?? '');
+    if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`; // skydd mot formler i Excel
+    return /[";\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  const lines = [];
+  lines.push([`Ekonomi för ${ctx.company.name}`, `Exporterad ${new Date().toLocaleString('sv-SE')}`].map(cell).join(';'));
+  lines.push('');
+  lines.push(['Datum', 'Typ', 'Kategori', 'Beskrivning', 'Belopp (kr)', 'Kvitto', 'Registrerad av', 'Registrerad'].join(';'));
+  let inc = 0; let exp = 0; let revenue = 0;
+  for (const r of rows) {
+    const signed = r.kind === 'income' ? r.amount : -r.amount;
+    if (r.kind === 'income') { inc += r.amount; if (!P.NON_REVENUE.includes(r.category)) revenue += r.amount; } else exp += r.amount;
+    lines.push([r.date, r.kind === 'income' ? 'Inkomst' : 'Utgift', r.category, r.description, num(signed), r.receipt_file_id ? 'Ja' : 'Nej', r.created_by_name || '', r.created_at.slice(0, 16).replace('T', ' ')].map(cell).join(';'));
+  }
+  lines.push('');
+  lines.push(['Sammanställning'].join(';'));
+  lines.push(['Inkomster', num(inc)].map(cell).join(';'));
+  lines.push(['Utgifter', num(-exp)].map(cell).join(';'));
+  lines.push(['Resultat (exkl. insatskapital och ingående saldo)', num(revenue - exp)].map(cell).join(';'));
+  lines.push(['Kassa', num(inc - exp)].map(cell).join(';'));
+  const budget = budgetRows(ctx);
+  if (budget.length) {
+    lines.push('');
+    lines.push(['Budget mot utfall', 'Typ', 'Budget (kr)', 'Utfall (kr)', 'Skillnad (kr)'].join(';'));
+    for (const b of budget) lines.push([b.category, b.kind === 'income' ? 'Inkomst' : 'Utgift', num(b.budget), num(b.actual), num(b.actual - b.budget)].map(cell).join(';'));
+  }
+  log(ctx, 'economy', 'economy.export', 'Exporterade ekonomin till Excel');
+  const body = Buffer.from(`﻿${lines.join('\r\n')}`, 'utf8');
+  const fname = `samvo-ekonomi-${ctx.company.name.replace(/[^a-zA-Z0-9åäöÅÄÖ-]+/g, '-')}-${localDate()}.csv`;
+  return {
+    __raw: true,
+    body,
+    headers: {
+      'Content-Type': 'text/csv; charset=utf-8',
+      'Content-Length': body.length,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(fname)}`,
+    },
+  };
+});
+
+// =====================================================================
+// Mitt konto: inloggningar, ladda ner data, radera konto (GDPR)
+// =====================================================================
+function deviceLabel(ua) {
+  const browser = /Edg\//.test(ua) ? 'Edge' : /OPR\//.test(ua) ? 'Opera' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Webbläsare';
+  const os = /iPhone|iPad/.test(ua) ? 'iPhone/iPad' : /Android/.test(ua) ? 'Android' : /Windows/.test(ua) ? 'Windows' : /Mac OS X/.test(ua) ? 'Mac' : /Linux/.test(ua) ? 'Linux' : 'okänd enhet';
+  return `${browser} på ${os}`;
+}
+
+on('GET', '/api/account/sessions', { auth: 'user' }, (ctx) => {
+  const current = auth.currentHash(ctx.req);
+  return {
+    sessions: all('SELECT rowid AS id, token_hash, created_at, last_seen, user_agent, ip FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY last_seen DESC', ctx.user.id, Date.now())
+      .map((s) => ({
+        id: s.id,
+        device: deviceLabel(s.user_agent || ''),
+        createdAt: s.created_at,
+        lastSeen: s.last_seen,
+        ip: String(s.ip || '').replace(/^::ffff:/, '').replace(/(\d+\.\d+)\.\d+\.\d+$/, '$1.x.x'),
+        current: s.token_hash === current,
+      })),
+  };
+});
+
+on('DELETE', '/api/account/sessions/:id', { auth: 'user' }, (ctx) => {
+  run('DELETE FROM sessions WHERE rowid = ? AND user_id = ?', ctx.params.id, ctx.user.id);
+});
+
+on('POST', '/api/account/sessions/logout-others', { auth: 'user' }, (ctx) => {
+  auth.endOtherSessions(ctx.req, ctx.user.id);
+});
+
+on('GET', '/api/account/export', { auth: 'user' }, (ctx) => {
+  const uid = ctx.user.id;
+  const data = {
+    exporterad: new Date().toISOString(),
+    konto: get('SELECT id, name, email, created_at, terms_accepted_at, terms_version FROM users WHERE id = ?', uid),
+    medlemskap: get('SELECT m.status, m.created_at, m.approved_at, c.name foretag FROM memberships m JOIN companies c ON c.id = m.company_id WHERE m.user_id = ?', uid) || null,
+    roller: ctx.company ? roleNames(ctx.company.id, uid) : [],
+    transaktioner_du_registrerat: all('SELECT date, kind, category, description, amount, created_at FROM transactions WHERE created_by = ?', uid),
+    forsaljningar_du_registrerat: all('SELECT product_name, qty, total, method, date FROM sales WHERE created_by = ?', uid),
+    uppgifter: all('SELECT title, description, status, deadline, created_at FROM tasks WHERE assignee_id = ? OR created_by = ?', uid, uid),
+    meddelanden_du_skrivit: all('SELECT channel, body, created_at FROM messages WHERE user_id = ?', uid),
+    dokument_du_laddat_upp: all('SELECT d.title, d.created_at FROM documents d WHERE d.uploaded_by = ?', uid),
+    aktivitet: all('SELECT summary, created_at FROM activity WHERE user_id = ?', uid),
+    notiser: all('SELECT text, created_at FROM notifications WHERE user_id = ?', uid),
+    inloggningar: all('SELECT created_at, last_seen, user_agent FROM sessions WHERE user_id = ?', uid),
+  };
+  const body = Buffer.from(JSON.stringify(data, null, 2), 'utf8');
+  return {
+    __raw: true,
+    body,
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Content-Length': body.length,
+      'Content-Disposition': `attachment; filename="samvo-mina-uppgifter-${localDate()}.json"`,
+    },
+  };
+});
+
+on('POST', '/api/account/delete', { auth: 'user' }, async (ctx) => {
+  limit(`delete:${ctx.user.id}`, 5);
+  const user = get('SELECT password_hash FROM users WHERE id = ?', ctx.user.id);
+  if (!(await auth.verifyPassword(String(ctx.body.password || ''), user.password_hash))) fail(400, 'Lösenordet är fel.');
+  const uid = ctx.user.id;
+  const m = ctx.membership;
+  let filesToDelete = [];
+  tx(() => {
+    if (m) {
+      const company = get('SELECT * FROM companies WHERE id = ?', m.company_id);
+      if (company.owner_id === uid) {
+        const others = all("SELECT user_id FROM memberships WHERE company_id = ? AND user_id != ?", company.id, uid);
+        if (others.length) fail(400, 'Du är VD. Överlåt VD-rollen till någon annan innan du raderar ditt konto.');
+        // VD är ensam kvar: hela företaget raderas.
+        filesToDelete = all('SELECT * FROM files WHERE company_id = ?', company.id);
+        run('DELETE FROM companies WHERE id = ?', company.id);
+      } else {
+        removeMembership(m.company_id, uid);
+        run('DELETE FROM messages WHERE user_id = ?', uid);
+      }
+    }
+    // Kontot anonymiseras. Det som andra har kvar i loggen visas som "Raderad användare".
+    run('DELETE FROM sessions WHERE user_id = ?', uid);
+    run('DELETE FROM reset_codes WHERE user_id = ?', uid);
+    run('DELETE FROM notifications WHERE user_id = ?', uid);
+    run('DELETE FROM chat_reads WHERE user_id = ?', uid);
+    run("UPDATE users SET name = 'Raderad användare', email = ?, password_hash = '', is_admin = 0 WHERE id = ?", `raderad-${uid}-${Date.now()}@samvo.invalid`, uid);
+  });
+  filesToDelete.forEach(deleteStoredFile);
+  auth.endSession(ctx.req, ctx.res);
+});
+
+// =====================================================================
+// Admin (bara konton med is_admin = 1)
+// =====================================================================
+on('GET', '/api/admin/overview', { auth: 'user', admin: true }, () => ({
+  counts: {
+    companies: get('SELECT COUNT(*) n FROM companies').n,
+    users: get("SELECT COUNT(*) n FROM users WHERE email NOT LIKE '%@samvo.invalid'").n,
+    members: get("SELECT COUNT(*) n FROM memberships WHERE status = 'active'").n,
+    openReports: get('SELECT COUNT(*) n FROM reports WHERE handled = 0').n,
+    files: get('SELECT COUNT(*) n, COALESCE(SUM(size), 0) s FROM files'),
+  },
+  companies: all(
+    `SELECT c.id, c.name, c.kind, c.created_at, u.name owner_name, u.email owner_email,
+       (SELECT COUNT(*) FROM memberships m WHERE m.company_id = c.id AND m.status = 'active') members,
+       (SELECT COUNT(*) FROM memberships m WHERE m.company_id = c.id AND m.status = 'pending') pending,
+       (SELECT MAX(created_at) FROM activity a WHERE a.company_id = c.id) last_activity
+     FROM companies c JOIN users u ON u.id = c.owner_id ORDER BY c.id DESC`,
+  ),
+  users: all(
+    `SELECT u.id, u.name, u.email, u.created_at, u.is_admin, c.name company, m.status
+     FROM users u LEFT JOIN memberships m ON m.user_id = u.id LEFT JOIN companies c ON c.id = m.company_id
+     WHERE u.email NOT LIKE '%@samvo.invalid' ORDER BY u.id DESC LIMIT 200`,
+  ),
+}));
+
+on('GET', '/api/admin/reports', { auth: 'user', admin: true }, () => ({
+  reports: all(
+    `SELECT r.*, u.name user_name, u.email user_email, c.name company_name FROM reports r
+     LEFT JOIN users u ON u.id = r.user_id LEFT JOIN companies c ON c.id = r.company_id ORDER BY r.handled, r.id DESC LIMIT 500`,
+  ),
+}));
+
+on('PUT', '/api/admin/reports/:id', { auth: 'user', admin: true }, (ctx) => {
+  run('UPDATE reports SET handled = ? WHERE id = ?', ctx.body.handled ? 1 : 0, ctx.params.id);
+});
+
+// =====================================================================
+// Omdömen (lämnas i appen, godkänns av admin, visas på startsidan)
+// =====================================================================
+on('GET', '/api/testimonials', { auth: 'none' }, () => ({
+  testimonials: all('SELECT author_name, role_text, company_name, quote FROM testimonials WHERE approved = 1 ORDER BY id DESC LIMIT 6'),
+}));
+
+on('POST', '/api/testimonials', {}, (ctx) => {
+  limit(`testimonial:${ctx.user.id}`, 3, 24 * 60 * 60 * 1000);
+  const quote = text(ctx.body.quote, 'Omdöme', { required: true, max: 400 });
+  if (quote.length < 20) fail(400, 'Skriv lite mer, minst 20 tecken.');
+  const role = text(ctx.body.role_text, 'Roll', { max: 60 });
+  const showCompany = ctx.body.show_company !== false;
+  run('INSERT INTO testimonials (user_id, author_name, role_text, company_name, quote, created_at) VALUES (?, ?, ?, ?, ?, ?)',
+    ctx.user.id, ctx.user.name, role, showCompany ? ctx.company.name : '', quote, now());
+});
+
+on('GET', '/api/admin/testimonials', { auth: 'user', admin: true }, () => ({
+  testimonials: all('SELECT t.*, u.email FROM testimonials t LEFT JOIN users u ON u.id = t.user_id ORDER BY t.approved, t.id DESC'),
+}));
+
+on('PUT', '/api/admin/testimonials/:id', { auth: 'user', admin: true }, (ctx) => {
+  run('UPDATE testimonials SET approved = ? WHERE id = ?', ctx.body.approved ? 1 : 0, ctx.params.id);
+});
+
+on('DELETE', '/api/admin/testimonials/:id', { auth: 'user', admin: true }, (ctx) => {
+  run('DELETE FROM testimonials WHERE id = ?', ctx.params.id);
+});
+
+// Engångsuppdateringar av befintliga företag.
+(function migrate() {
+  if (!get("SELECT 1 FROM app_meta WHERE key = 'vice_vd_all'")) {
+    const vice = P.DEFAULT_ROLES.find((r) => r.name === 'Vice VD');
+    run("UPDATE roles SET permissions = ?, description = ? WHERE name = 'Vice VD'", JSON.stringify(P.KEYS), vice.description);
+    run("INSERT INTO app_meta (key, value) VALUES ('vice_vd_all', ?)", now());
+  }
+})();
 
 module.exports = { handleApi };

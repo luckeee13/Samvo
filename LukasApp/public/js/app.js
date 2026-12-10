@@ -42,7 +42,7 @@
   const STATUS = { todo: 'Ej påbörjad', doing: 'Pågående', done: 'Klar' };
   const PRIORITY = { low: 'Låg', normal: 'Normal', high: 'Hög' };
   const EVENT_KIND = { meeting: 'Möte', activity: 'Aktivitet', deadline: 'Deadline', other: 'Övrigt' };
-  const AREA = { economy: 'Ekonomi', products: 'Produkter', team: 'Team', calendar: 'Kalender', tasks: 'Uppgifter', settings: 'Inställningar' };
+  const AREA = { economy: 'Ekonomi', products: 'Produkter', team: 'Team', calendar: 'Kalender', tasks: 'Uppgifter', settings: 'Inställningar', documents: 'Dokument' };
 
   async function api(method, path, body) {
     const res = await fetch(path, {
@@ -66,6 +66,23 @@
     t.hidden = false;
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => { t.hidden = true; }, 3200);
+  }
+
+  // ---------- Tomma lägen och laddningsskelett ----------
+  const EMPTY_ICON = { calendar: 'calendar', tasks: 'tasks', log: 'log', money: 'wallet', box: 'box', chat: 'chat', folder: 'folder', bell: 'bell' };
+  function empty(kind, title, text, action = '') {
+    return `<div class="empty empty-${kind}"><span class="empty-art">${icon(EMPTY_ICON[kind] || 'file')}</span><b>${title}</b><p>${text}</p>${action ? `<div class="empty-action">${action}</div>` : ''}</div>`;
+  }
+  function skeleton() {
+    const line = (w, h = 14) => `<span class="sk" style="width:${w};height:${h}px"></span>`;
+    return `<div class="skeleton" aria-busy="true" aria-label="Laddar">
+      <div class="sk-head">${line('120px', 12)}${line('260px', 40)}${line('200px')}</div>
+      <div class="sk-block"></div>
+      <div class="sk-grid">
+        <div class="sk-panel">${line('40%', 16)}${line('90%')}${line('75%')}${line('85%')}</div>
+        <div class="sk-panel">${line('50%', 16)}${line('80%')}${line('65%')}</div>
+      </div>
+    </div>`;
   }
 
   // ---------- Dialog ----------
@@ -141,6 +158,15 @@
     settings: '<path d="M4 21v-7M4 10V3M12 21v-9M12 8V3M20 21v-5M20 12V3M1 14h6M9 8h6M17 16h6"/>',
     menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
     bell: '<path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/>',
+    chat: '<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>',
+    folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V18a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
+    clip: '<path d="m21 11-8.5 8.5a5 5 0 0 1-7-7L14 4a3.5 3.5 0 0 1 5 5l-8.6 8.6a2 2 0 0 1-2.8-2.8L15.5 7"/>',
+    send: '<path d="M22 2 11 13"/><path d="M22 2 15 22l-4-9-9-4z"/>',
+    file: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>',
+    download: '<path d="M12 4v12M6 11l6 6 6-6M4 20h16"/>',
+    bag: '<path d="M6 7h12l1 13H5z"/><path d="M9 7a3 3 0 0 1 6 0"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
+    star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
   };
   const icon = (name) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON_PATHS[name]}</svg>`;
   const avClass = (name) => {
@@ -152,10 +178,13 @@
   const NAV = [
     { id: 'oversikt', label: 'Översikt', icon: 'home', group: 'Företaget' },
     { id: 'ekonomi', label: 'Ekonomi', icon: 'wallet', perm: 'economy.view' },
+    { id: 'salj', label: 'Sälj', icon: 'bag', perm: 'sales.register' },
     { id: 'produkter', label: 'Produkter', icon: 'box', perm: 'products.view' },
     { id: 'team', label: 'Team', icon: 'users' },
     { id: 'kalender', label: 'Kalender', icon: 'calendar', group: 'Planering' },
     { id: 'uppgifter', label: 'Uppgifter', icon: 'tasks' },
+    { id: 'meddelanden', label: 'Meddelanden', icon: 'chat' },
+    { id: 'dokument', label: 'Dokument', icon: 'folder' },
     { id: 'logg', label: 'Aktivitetslogg', icon: 'log', perm: 'log.view', group: 'Övrigt' },
     { id: 'installningar', label: 'Inställningar', icon: 'settings' },
   ];
@@ -174,14 +203,14 @@
     cn.innerHTML = `<span>${esc(state.me.company.name)}</span>`;
     $('#nav').innerHTML = navItems().map((n) => `
       ${n.group && n.id !== 'oversikt' ? '<div class="nav-sep"></div>' : ''}
-      <a href="#/${n.id}" class="${route.page === n.id ? 'active' : ''}">${icon(n.icon)}${n.label}${n.id === 'team' && state.pending ? `<span class="badge">${state.pending}</span>` : ''}</a>`).join('');
+      <a href="#/${n.id}" class="${route.page === n.id ? 'active' : ''}">${icon(n.icon)}${n.label}${n.id === 'team' && state.pending ? `<span class="badge">${state.pending}</span>` : ''}${n.id === 'meddelanden' && state.chatUnread ? `<span class="badge">${state.chatUnread}</span>` : ''}</a>`).join('');
     const roleText = state.me.isOwner ? ['VD', ...state.me.roles] : state.me.roles;
     $('#me-box').innerHTML = `<div class="avatar ${avClass(state.me.user.name)}">${esc(initials(state.me.user.name))}</div>
       <div style="min-width:0"><strong>${esc(state.me.user.name)}</strong><span class="r">${esc(roleText.join(', ') || 'Ingen roll ännu')}</span></div>`;
-    const bottom = ['oversikt', 'uppgifter', 'kalender', 'team'];
+    const bottom = can('sales.register') ? ['oversikt', 'salj', 'uppgifter', 'meddelanden'] : ['oversikt', 'uppgifter', 'kalender', 'meddelanden'];
     $('#bottomnav').innerHTML = bottom.map((id) => {
       const n = NAV.find((x) => x.id === id);
-      return `<a href="#/${id}" class="${route.page === id ? 'active' : ''}">${icon(n.icon)}${n.label}</a>`;
+      return `<a href="#/${id}" class="${route.page === id ? 'active' : ''}${id === 'salj' ? ' sell' : ''}">${icon(n.icon)}${n.label}</a>`;
     }).join('') + `<button type="button" id="bottom-menu">${icon('menu')}Meny</button>`;
     const item = NAV.find((n) => n.id === route.page);
     $('#page-title').textContent = item ? item.label : '';
@@ -201,18 +230,107 @@
     if (!item || (item.perm && !can(item.perm))) { location.hash = '#/oversikt'; return; }
     setSidebar(false);
     renderChrome(route);
+    clearInterval(state.timer);
+    state.timer = null;
     state.actions = {};
     state.forms = {};
+    const skTimer = setTimeout(() => { view.innerHTML = skeleton(); }, 120);
     try {
       await PAGES[route.page](route);
     } catch (e) {
       view.innerHTML = `<div class="panel"><div class="panel-empty">${esc(e.message)}</div></div>`;
+    } finally {
+      clearTimeout(skTimer);
     }
   }
 
   async function refreshMe() {
     state.me = await api('GET', '/api/me');
     if (state.me.status !== 'active') { location.href = '/konto.html'; }
+  }
+
+  // ---------- Viloläge ----------
+  // En lugn helskärm med loggan. Allt rör sig med CSS (transform och opacity), så det drar nästan ingen ström.
+  function enterRest() {
+    if (document.getElementById('rest')) return;
+    const el = document.createElement('div');
+    el.id = 'rest';
+    el.className = 'rest';
+    el.setAttribute('role', 'dialog');
+    el.setAttribute('aria-label', 'Viloläge');
+    // Samma uppbyggnad som er banner: mörkgrönt till vänster, gröna och krämfärgade fält till höger.
+    el.innerHTML = `
+      <div class="rest-art" aria-hidden="true">
+        <div class="rf f1"></div><div class="rf f2"></div><div class="rf f3"></div><div class="rf f4"></div>
+        <svg class="rest-lines" viewBox="0 0 1440 900" preserveAspectRatio="none">
+          <path d="M560 0 L760 300 L1010 300" /><path d="M700 900 L860 640 L1120 640 L1240 900" />
+        </svg>
+      </div>
+      <div class="rest-content">
+        <div class="rest-lockup">
+          <img src="/img/samvo-mark-light.png" alt="">
+          <div><b>Samvo</b><span>Plattform för ung företagsamhet</span></div>
+        </div>
+        <div class="rest-time" id="rest-time"></div>
+        <div class="rest-date" id="rest-date"></div>
+        <div class="rest-info"><span class="rest-company">${esc(state.me.company.name)}</span><span class="rest-line" id="rest-line"></span></div>
+      </div>
+      <button type="button" class="rest-exit" id="rest-exit">Gå ur viloläge</button>`;
+    document.body.appendChild(el);
+
+    const timeEl = el.querySelector('#rest-time');
+    const dateEl = el.querySelector('#rest-date');
+    const lineEl = el.querySelector('#rest-line');
+    const tickClock = () => {
+      const d = new Date();
+      timeEl.textContent = d.toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' });
+      dateEl.textContent = cap(d.toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' }));
+    };
+    tickClock();
+
+    // Företagets riktiga siffror, en i taget. Bara det man har behörighet att se.
+    let lines = [];
+    let idx = 0;
+    const showLine = () => {
+      if (!lines.length) return;
+      lineEl.classList.remove('in');
+      setTimeout(() => { lineEl.textContent = lines[idx % lines.length]; lineEl.classList.add('in'); idx++; }, 450);
+    };
+    api('GET', '/api/dashboard').then((d) => {
+      if (d.goal) lines.push(`${d.goal.title}: ${kr(d.goal.progress)} av ${kr(d.goal.amount)}`);
+      if (d.economy) { lines.push(`I kassan just nu: ${kr(d.economy.balance)}`); lines.push(`Sålt hittills: ${kr(d.economy.income)}`); }
+      if (d.products) lines.push(`${d.products.totalStock} produkter i lager`);
+      if (d.upcoming && d.upcoming[0]) lines.push(`Nästa: ${d.upcoming[0].title}, ${fmtDate(d.upcoming[0].date)}${d.upcoming[0].start_time ? ` kl. ${d.upcoming[0].start_time}` : ''}`);
+      lines.push(`${d.memberCount} ${d.memberCount === 1 ? 'person' : 'personer'} i teamet`);
+      showLine();
+    }).catch(() => {});
+    const timer = setInterval(tickClock, 10000);
+    const lineTimer = setInterval(showLine, 7000);
+
+    requestAnimationFrame(() => el.classList.add('on'));
+    try { if (document.documentElement.requestFullscreen) document.documentElement.requestFullscreen().catch(() => {}); } catch { /* stöds inte */ }
+
+    const exit = () => {
+      clearInterval(timer);
+      clearInterval(lineTimer);
+      document.removeEventListener('keydown', onKey);
+      el.classList.remove('on');
+      setTimeout(() => el.remove(), 500);
+      try { if (document.fullscreenElement) document.exitFullscreen().catch(() => {}); } catch { /* stöds inte */ }
+      setTimeout(() => window.scrollTo(0, window.scrollY), 300);
+    };
+    const onKey = (ev) => { if (ev.key === 'Escape') exit(); };
+    document.addEventListener('keydown', onKey);
+    el.querySelector('#rest-exit').addEventListener('click', exit);
+    el.querySelector('#rest-exit').focus();
+  }
+
+  // ---------- Tema ----------
+  function themePref() { try { return localStorage.getItem('samvo-theme') || 'light'; } catch { return 'light'; } }
+  function setTheme(v) {
+    try { localStorage.setItem('samvo-theme', v); } catch { /* privat läge */ }
+    const dark = v === 'dark' || (v === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   }
 
   // ---------- Notiser ----------
@@ -222,8 +340,30 @@
       const c = $('#notif-count');
       c.textContent = d.unread;
       c.hidden = !d.unread;
+      if (d.chatUnread !== state.chatUnread) {
+        state.chatUnread = d.chatUnread;
+        renderChrome(parseRoute());
+      }
+      showDeviceNotifications(d.notifications);
       return d;
     } catch { return null; }
+  }
+
+  // Visar nya notiser som systemnotiser på datorn eller mobilen (när man har slagit på det).
+  function showDeviceNotifications(list) {
+    const maxId = list.reduce((m, n) => Math.max(m, n.id), 0);
+    if (state.lastNotifId === undefined) { state.lastNotifId = maxId; return; }
+    const fresh = list.filter((n) => !n.read && n.id > state.lastNotifId).reverse();
+    state.lastNotifId = Math.max(state.lastNotifId, maxId);
+    if (!fresh.length || !pref('notify', false) || !('Notification' in window) || Notification.permission !== 'granted') return;
+    for (const n of fresh.slice(-3)) {
+      const opts = { body: n.text, icon: '/img/icon-192.png', badge: '/img/icon-192.png', tag: `samvo-${n.id}`, data: { link: n.link } };
+      if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+        navigator.serviceWorker.ready.then((reg) => reg.showNotification('Samvo', opts)).catch(() => {});
+      } else {
+        try { new Notification('Samvo', opts); } catch { /* stöds inte */ }
+      }
+    }
   }
 
   async function toggleNotifs() {
@@ -233,7 +373,7 @@
     if (!d) return;
     panel.innerHTML = `<div class="panel-head"><h3>Notiser</h3></div>${d.notifications.length
       ? `<ul class="list">${d.notifications.map((n) => `<li class="${n.read ? '' : 'unread'}" data-link="${esc(n.link)}">${esc(n.text)}<small>${fmtWhen(n.created_at)}</small></li>`).join('')}</ul>`
-      : '<div class="panel-empty">Inga notiser ännu.</div>'}`;
+      : empty('bell', 'Inga notiser', 'Du får en notis när något händer som gäller dig.')}`;
     panel.hidden = false;
     if (d.unread) { await api('POST', '/api/notifications/read'); $('#notif-count').hidden = true; }
   }
@@ -241,12 +381,17 @@
   // =====================================================================
   // Översikt
   // =====================================================================
-  PAGES.oversikt = async () => {
+  PAGES.oversikt = async (route) => {
     const d = await api('GET', '/api/dashboard');
     state.pending = d.pendingCount || 0;
     renderChrome(parseRoute());
+    const money = d.economy ? [
+      { k: 'Kassa', v: kr(d.economy.balance), d: 'Tillgängliga pengar' },
+      { k: 'Intäkter', v: kr(d.economy.income), d: 'Det ni har tjänat' },
+      { k: 'Kostnader', v: kr(d.economy.expense), d: 'Det ni har lagt ut' },
+      { k: d.economy.result >= 0 ? 'Vinst' : 'Förlust', v: kr(d.economy.result), d: 'Intäkter minus kostnader' },
+    ] : [];
     const stats = [];
-    if (d.economy) stats.push({ k: 'Ekonomi', v: kr(d.economy.balance), d: 'Tillgänglig kassa', href: '#/ekonomi' });
     if (d.products) stats.push({ k: 'Produkter', v: `${d.products.totalStock} st`, d: 'Totalt lagersaldo', href: '#/produkter' });
     stats.push({ k: 'Teamet', v: d.memberCount, d: 'Medlemmar', href: '#/team' });
     stats.push({ k: 'Uppgifter', v: d.openTasks, d: 'Kvar att genomföra', href: '#/uppgifter' });
@@ -255,11 +400,16 @@
 
     view.innerHTML = `
       <div class="page-head">
-        <div><p style="margin:0 0 8px">${todayText}</p><h2>Hej ${esc(firstName)}.</h2><p>Så här ligger ${esc(d.company.name)} till just nu.</p></div>
+        <div><h2>${esc(d.company.name)}</h2><p>Översikt, ${todayText.charAt(0).toLowerCase() + todayText.slice(1)}</p></div>
       </div>
       ${d.pendingCount ? `<div class="notice amber"><span>${d.pendingCount === 1 ? 'En person väntar' : `${d.pendingCount} personer väntar`} på att bli godkänd.</span><a class="btn small" href="#/team">Visa förfrågningar</a></div>` : ''}
-      <div class="stats cols-${stats.length}">
-        ${stats.map((s) => `<div class="stat"><div class="k">${s.k}</div><div class="v">${esc(s.v)}</div><div class="d">${s.d}</div></div>`).join('')}
+      ${onboardingHtml(d.onboarding)}
+      ${goalHtml(d)}
+      ${money.length ? `<div class="stats">
+        ${money.map((s) => `<div class="stat"><div class="k">${s.k}</div><div class="v">${esc(s.v)}</div><div class="d">${s.d}</div></div>`).join('')}
+      </div>` : ''}
+      <div class="stats light cols-${stats.length}">
+        ${stats.map((s) => `<a class="stat" href="${s.href}"><div class="k">${s.k}</div><div class="v">${esc(s.v)}</div><div class="d">${s.d}</div></a>`).join('')}
       </div>
       <div class="grid-main">
         <div>
@@ -272,20 +422,20 @@
                   <div class="main-text"><strong>${esc(e.title)}</strong><span>${[e.start_time, e.location, e.all_members ? 'Alla medlemmar' : 'Utvalda medlemmar'].filter(Boolean).map(esc).join(', ')}</span></div>
                 </div>
                 <span class="tag">${EVENT_KIND[e.kind]}</span>
-              </li>`).join('')}</ul>` : '<div class="panel-empty">Inget inbokat. Möten och aktiviteter visas här.</div>'}
+              </li>`).join('')}</ul>` : empty('calendar', 'Inget inbokat', 'Möten, mässor och deadlines visas här.', can('calendar.edit') ? '<a class="btn small" href="#/kalender">Boka ett möte</a>' : '')}
           </div>
           <div class="panel">
             <div class="panel-head"><h3>Mina uppgifter</h3><a class="btn ghost small" href="#/uppgifter">Alla uppgifter</a></div>
             ${d.myTasks.length ? `<ul class="list">${d.myTasks.map((t) => `
               <li><div class="main-text"><strong>${esc(t.title)}</strong><span>${t.deadline ? `Deadline ${fmtDate(t.deadline)}` : 'Ingen deadline'}</span></div>${statusTag(t.status)}</li>`).join('')}</ul>`
-              : '<div class="panel-empty">Du har inga öppna uppgifter.</div>'}
+              : empty('tasks', 'Inga öppna uppgifter', 'Uppgifter som tilldelas dig visas här.')}
           </div>
         </div>
         <div>
           <div class="panel">
             <div class="panel-head"><h3>Senaste aktivitet</h3>${can('log.view') ? '<a class="btn ghost small" href="#/logg">Hela loggen</a>' : ''}</div>
             ${d.activity.length ? `<ul class="list feed">${d.activity.map((a) => `<li><strong>${esc(a.user_name || 'Okänd')}</strong> ${esc(lower(a.summary))}<div class="when">${fmtWhen(a.created_at)}</div></li>`).join('')}</ul>`
-              : '<div class="panel-empty">Ingen aktivitet ännu.</div>'}
+              : empty('log', 'Ingen aktivitet än', 'När någon säljer, bokar eller ändrar något syns det här.')}
           </div>
           ${d.products ? `<div class="panel">
             <div class="panel-head"><h3>Lågt lager</h3></div>
@@ -295,6 +445,30 @@
           </div>` : ''}
         </div>
       </div>`;
+    state.actions.skipOnboarding = async () => {
+      await api('POST', '/api/onboarding/dismiss');
+      const el = view.querySelector('.onboard');
+      if (el) { el.classList.add('closing'); setTimeout(() => render(), 250); } else render();
+    };
+    state.actions.goal = () => modal({
+      title: d.goal ? 'Ändra försäljningsmål' : 'Sätt ett försäljningsmål',
+      body: `<p class="form-note">Målet räknas på det ni har sålt, utan insatskapital och ingående saldo. När ni når det får hela gruppen en notis.</p>
+        <label class="field"><span>Vad heter målet?</span><input type="text" name="title" maxlength="60" value="${esc(d.goal ? d.goal.title : '')}" placeholder="Till exempel Julmålet"></label>
+        <label class="field"><span>Belopp (kr)</span><input type="number" name="amount" min="1" step="1" inputmode="numeric" value="${d.goal ? krIn(d.goal.amount) : ''}" required><small>Lämna tomt och spara för att ta bort målet.</small></label>`,
+      onSubmit: async (f) => {
+        await api('PUT', '/api/company/goal', f);
+        toast(f.amount ? 'Målet är sparat.' : 'Målet är borttaget.');
+        render();
+      },
+    });
+    // Firande första gången man ser att målet är nått (en gång per mål och webbläsare).
+    if (d.goal && d.goal.reachedAt) {
+      const key = `samvo-goal-${state.me.company.id}-${d.goal.reachedAt}`;
+      let seen = false;
+      try { seen = localStorage.getItem(key) === '1'; localStorage.setItem(key, '1'); } catch { seen = true; }
+      if (!seen) setTimeout(celebrateGoal, 400);
+    }
+    if (route.query.get('mal') === '1' && d.canSetGoal) { history.replaceState(null, '', '#/oversikt'); state.actions.goal(); }
     state.actions.event = (el) => { location.hash = `#/kalender?event=${el.dataset.id}`; };
     state.actions.product = (el) => { location.hash = `#/produkter/${el.dataset.id}`; };
   };
@@ -306,11 +480,96 @@
   };
   const statusTag = (s) => `<span class="tag ${s === 'done' ? 'green' : s === 'doing' ? 'ink' : ''}">${STATUS[s]}</span>`;
 
+  // ---------- Välkomstflöde ----------
+  function onboardingHtml(steps) {
+    if (!steps) return '';
+    const done = steps.filter((s) => s.done).length;
+    if (done === steps.length) {
+      return `<div class="onboard onboard-done">
+        <div><b>Allt är på plats</b><p>Alla steg är klara. Rutan kan stängas.</p></div>
+        <button class="btn small" data-action="skipOnboarding">Stäng</button>
+      </div>`;
+    }
+    return `<div class="onboard">
+      <div class="onboard-head">
+        <div><small>Kom igång</small><h3>Sätt upp ${esc(state.me.company.name)} på några minuter</h3></div>
+        <div class="onboard-progress"><b>${done} av ${steps.length}</b><span><i style="width:${(done / steps.length) * 100}%"></i></span></div>
+      </div>
+      <ol class="onboard-steps">${steps.map((s) => `
+        <li class="${s.done ? 'done' : ''}">
+          <span class="onboard-check">${s.done ? icon('tasks') : ''}</span>
+          <span class="onboard-text"><b>${esc(s.label)}</b><small>${esc(s.text)}</small></span>
+          ${s.done ? '<span class="tag green">Klart</span>' : `<a class="btn secondary small" href="${esc(s.link)}">Gör det</a>`}
+        </li>`).join('')}</ol>
+      <button class="onboard-skip" data-action="skipOnboarding">Hoppa över</button>
+    </div>`;
+  }
+
+  // ---------- Försäljningsmål ----------
+  function goalHtml(d) {
+    const g = d.goal;
+    if (!g) {
+      return d.canSetGoal ? `<div class="goal goal-empty">
+        <span class="goal-icon">${icon('target')}</span>
+        <div><b>Sätt ett försäljningsmål</b><p>Ett gemensamt mål att jaga, till exempel 10 000 kr till jul. Hela gruppen får en notis när ni når det.</p></div>
+        <button class="btn" data-action="goal">Sätt mål</button>
+      </div>` : '';
+    }
+    const pct = Math.min(100, Math.round((g.progress / g.amount) * 100));
+    const reached = g.progress >= g.amount;
+    return `<div class="goal ${reached ? 'reached' : ''}">
+      <div class="goal-top">
+        <div><small>${icon('target')}${esc(g.title)}</small><b>${kr(g.progress)} <span>av ${kr(g.amount)}</span></b></div>
+        <div class="goal-pct">${pct} %</div>
+      </div>
+      <div class="goal-bar"><i style="width:${pct}%"></i></div>
+      <div class="goal-foot">
+        <span>${reached ? 'Målet är nått.' : `${kr(g.amount - g.progress)} kvar till målet`}</span>
+        ${d.canSetGoal ? '<button class="btn ghost small" data-action="goal">Ändra mål</button>' : ''}
+      </div>
+    </div>`;
+  }
+
+  // Konfetti när målet nås. Ritas på en canvas och tas bort efteråt.
+  function celebrateGoal() {
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) { toast('Målet är nått.'); return; }
+    const cv = document.createElement('canvas');
+    cv.className = 'confetti';
+    document.body.appendChild(cv);
+    const ctx2 = cv.getContext('2d');
+    const resize = () => { cv.width = innerWidth; cv.height = innerHeight; };
+    resize();
+    const colors = ['#1e4535', '#3e9a72', '#ded8c5', '#c9654b', '#b2bab3', '#f6f5f0'];
+    const parts = Array.from({ length: 160 }, () => ({
+      x: innerWidth / 2 + (Math.random() - 0.5) * 200,
+      y: innerHeight * 0.35,
+      vx: (Math.random() - 0.5) * 16,
+      vy: -Math.random() * 16 - 6,
+      r: Math.random() * 6 + 4,
+      rot: Math.random() * Math.PI,
+      vr: (Math.random() - 0.5) * 0.3,
+      c: colors[Math.floor(Math.random() * colors.length)],
+    }));
+    const start = performance.now();
+    (function frame(t) {
+      ctx2.clearRect(0, 0, cv.width, cv.height);
+      for (const p of parts) {
+        p.vy += 0.42; p.vx *= 0.99; p.x += p.vx; p.y += p.vy; p.rot += p.vr;
+        ctx2.save(); ctx2.translate(p.x, p.y); ctx2.rotate(p.rot);
+        ctx2.fillStyle = p.c; ctx2.fillRect(-p.r / 2, -p.r / 4, p.r, p.r / 2);
+        ctx2.restore();
+      }
+      if (t - start < 3200) requestAnimationFrame(frame); else cv.remove();
+    })(start);
+    pling();
+    toast('Målet är nått.');
+  }
+
   // =====================================================================
   // Ekonomi
   // =====================================================================
   PAGES.ekonomi = async () => {
-    const d = await api('GET', '/api/economy');
+    const [d, bud] = await Promise.all([api('GET', '/api/economy'), api('GET', '/api/budgets')]);
     const edit = can('economy.edit');
     const maxCat = Math.max(1, ...d.byCategory.map((c) => c.total));
     const catList = (kind) => {
@@ -327,6 +586,8 @@
       <div class="page-head">
         <div><h2>Ekonomi</h2><p>Företagets gemensamma kassa.</p></div>
         <div class="actions">
+          <a class="btn secondary" href="/api/economy/export" download>${icon('download')}Excel</a>
+          <a class="btn secondary" href="/ekonomirapport.html" target="_blank" rel="noopener">${icon('file')}PDF-rapport</a>
           <button class="btn secondary" data-action="reconcile">Stäm av kassan</button>
           ${edit ? '<button class="btn secondary" data-action="add" data-kind="expense">Ny utgift</button><button class="btn" data-action="add" data-kind="income">Ny inkomst</button>' : ''}
         </div>
@@ -338,6 +599,10 @@
         <div class="stat"><div class="k">${d.result >= 0 ? 'Vinst' : 'Förlust'}</div><div class="v ${d.result >= 0 ? 'pos' : 'neg'}">${kr(d.result)}</div><div class="d">Intäkter minus kostnader</div></div>
       </div>
       <div class="notice muted-note"><span>Samvo är ett internt uppföljningssystem, inte ett bokföringsprogram. Stäm av kassan mot företagets riktiga pengar regelbundet. Insatskapital och ingående saldo räknas in i kassan men inte i resultatet.</span></div>
+      <div class="panel">
+        <div class="panel-head"><h3>Budget mot utfall</h3>${edit ? '<button class="btn secondary small" data-action="budget">Ändra budget</button>' : ''}</div>
+        ${budgetHtml(bud.rows)}
+      </div>
       <div class="grid2">
         <div class="panel"><div class="panel-head"><h3>Inkomster per kategori</h3></div>${catList('income')}</div>
         <div class="panel"><div class="panel-head"><h3>Utgifter per kategori</h3></div>${catList('expense')}</div>
@@ -356,11 +621,11 @@
         <tbody>${rows.map((t) => `<tr>
           <td class="num">${fmtDate(t.date)}</td>
           <td>${esc(t.description || (t.kind === 'income' ? 'Inkomst' : 'Utgift'))}${t.sale_id ? ' <span class="tag">Försäljning</span>' : ''}</td>
-          <td>${esc(t.category)}</td>
+          <td>${esc(t.category)}${t.receipt_file_id ? ` <a class="tag ink" href="/api/files/${t.receipt_file_id}" target="_blank" rel="noopener">Kvitto</a>` : ''}</td>
           <td class="hide-mobile"><span>${esc(t.created_by_name || '')}</span><div class="small muted">${fmtWhen(t.created_at)}</div></td>
           <td class="right num ${t.kind === 'income' ? 'pos' : 'neg'}">${t.kind === 'income' ? '+' : '−'}${kr(t.amount)}</td>
           ${edit ? `<td class="actions"><button class="btn ghost small" data-action="remove" data-id="${t.id}">Ta bort</button></td>` : ''}
-        </tr>`).join('')}</tbody></table></div>` : '<div class="panel-empty">Inga transaktioner att visa.</div>';
+        </tr>`).join('')}</tbody></table></div>` : empty('money', 'Inga transaktioner än', 'Registrera en försäljning eller en utgift, så räknas kassan ut av sig själv.', edit ? '<button class="btn small" data-action="add" data-kind="income">Ny inkomst</button>' : '');
     };
     renderTable();
 
@@ -379,11 +644,34 @@
             <label class="field"><span>Datum</span><input type="date" name="date" value="${today()}" required></label>
           </div>
           <label class="field"><span>Kategori</span><select name="category">${options(state.meta.categories[kind].map((c) => [c, c]))}</select></label>
-          <label class="field"><span>Beskrivning</span><input type="text" name="description" maxlength="200" placeholder="${kind === 'income' ? 'Försäljning på julmarknaden' : 'Pärlor och tråd'}"></label>`,
+          <label class="field"><span>Beskrivning</span><input type="text" name="description" maxlength="200" placeholder="${kind === 'income' ? 'Försäljning på julmarknaden' : 'Pärlor och tråd'}"></label>
+          <label class="field upload-field"><span>Kvitto (frivilligt)</span>
+            <input type="file" name="receipt" accept="image/*,application/pdf" capture="environment">
+            <small>Fota kvittot med mobilen eller välj en bild eller PDF. Bilder krymps automatiskt.</small></label>`,
         submit: 'Registrera',
-        onSubmit: async (f) => {
-          await api('POST', '/api/transactions', { ...f, kind });
+        onSubmit: async (f, form) => {
+          const fileInput = form.querySelector('input[name=receipt]');
+          let receipt = null;
+          if (fileInput.files[0]) receipt = (await uploadFile(fileInput.files[0], 'receipt')).id;
+          await api('POST', '/api/transactions', { amount: f.amount, date: f.date, category: f.category, description: f.description, kind, receipt_file_id: receipt });
           toast(kind === 'income' ? 'Inkomsten är registrerad.' : 'Utgiften är registrerad.');
+          render();
+        },
+      });
+    };
+    state.actions.budget = () => {
+      const current = (kind, cat) => { const r = bud.rows.find((x) => x.kind === kind && x.category === cat); return r && r.budget ? krIn(r.budget) : ''; };
+      const fields = (kind) => state.meta.categories[kind].map((cat) => `
+        <label class="field budget-field"><span>${esc(cat)}</span><input type="number" min="0" step="1" inputmode="numeric" data-kind="${kind}" data-cat="${esc(cat)}" value="${current(kind, cat)}" placeholder="0"></label>`).join('');
+      modal({
+        title: 'Budget',
+        body: `<p class="form-note">Skriv hur mycket ni räknar med att få in och lägga ut under året, i kronor. Lämna tomt för kategorier utan budget.</p>
+          <h4 class="modal-sub">Inkomster</h4><div class="row">${fields('income')}</div>
+          <h4 class="modal-sub">Utgifter</h4><div class="row">${fields('expense')}</div>`,
+        onSubmit: async (f, form) => {
+          const items = [...form.querySelectorAll('input[data-kind]')].map((i) => ({ kind: i.dataset.kind, category: i.dataset.cat, amount: i.value }));
+          await api('PUT', '/api/budgets', { items });
+          toast('Budgeten är sparad.');
           render();
         },
       });
@@ -417,6 +705,86 @@
     };
   };
 
+  function budgetHtml(rows) {
+    const withBudget = rows.filter((r) => r.budget > 0);
+    if (!withBudget.length) return empty('money', 'Ingen budget än', 'Bestäm hur mycket ni räknar med att sälja och lägga ut, så ser ni hur ni ligger till.', can('economy.edit') ? '<button class="btn small" data-action="budget">Gör en budget</button>' : '');
+    const totals = { income: [0, 0], expense: [0, 0] };
+    for (const r of withBudget) { totals[r.kind][0] += r.budget; totals[r.kind][1] += r.actual; }
+    const row = (r) => {
+      const pct = Math.round((r.actual / r.budget) * 100);
+      const over = r.kind === 'expense' ? r.actual > r.budget : r.actual >= r.budget;
+      const tone = r.kind === 'expense' ? (over ? 'red' : 'green') : (over ? 'green' : '');
+      return `<div class="budget-row">
+        <div class="budget-top"><span>${esc(r.category)} <span class="tag">${r.kind === 'income' ? 'Inkomst' : 'Utgift'}</span></span>
+          <span class="num"><b>${kr(r.actual)}</b> <span class="muted">av ${kr(r.budget)}</span></span></div>
+        <div class="bar ${tone}"><i style="width:${Math.min(100, Math.max(2, pct))}%"></i></div>
+        <div class="budget-note ${r.kind === 'expense' && over ? 'neg' : ''}">${pct} %${r.kind === 'expense' && over ? `, ${kr(r.actual - r.budget)} över budget` : r.kind === 'income' && !over ? `, ${kr(r.budget - r.actual)} kvar till målet` : ''}</div>
+      </div>`;
+    };
+    return `<div class="budget-sum">
+        <div><small>Budgeterat resultat</small><b>${kr(totals.income[0] - totals.expense[0])}</b></div>
+        <div><small>Resultat hittills</small><b>${kr(totals.income[1] - totals.expense[1])}</b></div>
+      </div>
+      <div class="panel-body budget-list">${withBudget.map(row).join('')}</div>`;
+  }
+
+  // Laddar upp en fil. Stora bilder krymps först så att det går snabbt även på mobilen.
+  async function shrinkImage(file) {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1600 / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(bmp.width * scale);
+    cv.height = Math.round(bmp.height * scale);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return new Promise((resolve) => cv.toBlob(resolve, 'image/jpeg', 0.82));
+  }
+  async function uploadFile(file, kind) {
+    let blob = file;
+    let type = file.type || 'application/octet-stream';
+    let name = file.name || 'fil';
+    if (/^image\/(jpeg|png|webp)$/.test(type) && file.size > 400 * 1024) {
+      try { blob = await shrinkImage(file); type = 'image/jpeg'; name = name.replace(/\.\w+$/, '') + '.jpg'; } catch { blob = file; }
+    }
+    if (blob.size > 10 * 1024 * 1024) throw new Error('Filen är för stor. Max 10 MB.');
+    const res = await fetch(`/api/files?kind=${kind}`, {
+      method: 'POST',
+      headers: { 'Content-Type': type, 'X-Filename': encodeURIComponent(name), 'X-Samvo-Upload': '1' },
+      body: blob,
+      credentials: 'same-origin',
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'Uppladdningen misslyckades.');
+    return data;
+  }
+
+  // Inställningar som sparas i webbläsaren (ljud, notiser, tema).
+  function pref(key, fallback) {
+    try { const v = localStorage.getItem(`samvo-${key}`); return v === null ? fallback : v === '1'; } catch { return fallback; }
+  }
+  function setPref(key, value) { try { localStorage.setItem(`samvo-${key}`, value ? '1' : '0'); } catch { /* privat läge */ } }
+
+  // Ett kort "pling" när en försäljning registreras. Skapas i webbläsaren, ingen ljudfil behövs.
+  function pling() {
+    if (!pref('sound', true)) return;
+    try {
+      const ac = new (window.AudioContext || window.webkitAudioContext)();
+      const t = ac.currentTime;
+      [[987.8, 0], [1318.5, 0.09]].forEach(([freq, delay]) => {
+        const o = ac.createOscillator();
+        const g = ac.createGain();
+        o.type = 'sine';
+        o.frequency.value = freq;
+        g.gain.setValueAtTime(0.0001, t + delay);
+        g.gain.exponentialRampToValueAtTime(0.16, t + delay + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + delay + 0.4);
+        o.connect(g).connect(ac.destination);
+        o.start(t + delay);
+        o.stop(t + delay + 0.45);
+      });
+      setTimeout(() => ac.close(), 900);
+    } catch { /* ljud stöds inte */ }
+  }
+
   // =====================================================================
   // Produkter
   // =====================================================================
@@ -440,7 +808,6 @@
   function saleModal(products, preselect) {
     const available = products.filter((p) => p.stock > 0 || p.id === preselect);
     if (!available.length) { toast('Det finns inga produkter i lager att sälja.', true); return; }
-    const ecoEdit = can('economy.edit');
     modal({
       title: 'Registrera försäljning',
       body: `
@@ -454,8 +821,7 @@
           <label class="field"><span>Betalsätt</span><select name="method">${options(state.meta.paymentMethods.map((m) => [m, m]))}</select></label>
         </div>
         <label class="field"><span>Datum</span><input type="date" name="date" value="${today()}"></label>
-        ${ecoEdit ? '<label class="check"><input type="checkbox" name="toEconomy" checked> <span>Registrera betalningen som inkomst i ekonomin</span></label>'
-          : '<p class="form-note">Lagret uppdateras. Ekonomiansvarig lägger in betalningen i ekonomin.</p>'}
+        <label class="check"><input type="checkbox" name="toEconomy" checked> <span>Registrera betalningen som inkomst i ekonomin</span></label>
         <p class="form-note" id="sale-sum"></p>`,
       submit: 'Registrera försäljning',
       onOpen: (form) => {
@@ -472,11 +838,13 @@
         upd();
       },
       onSubmit: async (f, form) => {
-        await api('POST', '/api/sales', {
+        const res = await api('POST', '/api/sales', {
           productId: Number(f.productId), qty: Number(f.qty), unitPrice: f.unitPrice, received: f.received,
-          method: f.method, date: f.date, toEconomy: ecoEdit && form.toEconomy.checked,
+          method: f.method, date: f.date, toEconomy: form.toEconomy.checked,
         });
+        pling();
         toast('Försäljningen är registrerad.');
+        if (res && res.goalReached) celebrateGoal();
         render();
       },
     });
@@ -537,7 +905,7 @@
               <td class="right num">${p.stock <= p.low_stock ? `<span class="tag ${p.stock === 0 ? 'red' : 'amber'}">${p.stock} st</span>` : `${p.stock} st`}</td>
               <td class="right num">${p.sold} st</td>
             </tr>`).join('')}</tbody></table></div>`
-            : `<div class="panel-empty">Inga produkter ännu.${can('products.edit') ? ' Lägg till den första med Ny produkt.' : ''}</div>`}
+            : empty('box', 'Inga produkter än', 'Lägg in det ni säljer, med pris och hur många ni har i lager.', can('products.edit') ? '<button class="btn small" data-action="new">Lägg till produkt</button>' : '')}
         </div>
         <div>
           <div class="panel">
@@ -1034,7 +1402,7 @@
             <li class="clickable" data-action="open" data-id="${e.id}">
               <div style="display:flex;gap:12px;align-items:center;min-width:0">${dateBlock(e.date)}
                 <div class="main-text"><strong>${esc(e.title)}</strong><span>${[e.start_time, e.location].filter(Boolean).map(esc).join(', ') || EVENT_KIND[e.kind]}</span></div></div>
-            </li>`).join('')}</ul>` : '<div class="panel-empty">Inget inbokat framåt.</div>'}
+            </li>`).join('')}</ul>` : empty('calendar', 'Inget inbokat framåt', 'Klicka på en dag i kalendern för att boka något.')}
         </div>
       </div>`;
 
@@ -1118,6 +1486,13 @@
     });
   }
 
+  function celebrate(el) {
+    if (!el) return;
+    el.classList.add('celebrate');
+    el.insertAdjacentHTML('beforeend', '<svg class="done-check" viewBox="0 0 52 52" aria-hidden="true"><circle cx="26" cy="26" r="23"/><path d="M15 27l7 7 15-16"/></svg>');
+    setTimeout(() => { el.classList.remove('celebrate'); const s = el.querySelector('.done-check'); if (s) s.remove(); }, 1600);
+  }
+
   PAGES.uppgifter = async () => {
     const [{ tasks }] = await Promise.all([api('GET', '/api/tasks'), loadMembers()]);
     const me = state.me.user.id;
@@ -1157,7 +1532,7 @@
         ${Object.entries(STATUS).map(([k, label]) => {
           const list = visible.filter((t) => t.status === k);
           return `<div class="column"><div class="column-head"><span>${label}</span><span class="muted">${list.length}</span></div>
-            <div class="column-body">${list.map(card).join('') || '<div class="muted small" style="padding:6px">Inga uppgifter.</div>'}</div></div>`;
+            <div class="column-body">${list.map(card).join('') || '<div class="column-empty">Inga uppgifter</div>'}</div></div>`;
         }).join('')}
       </div>`;
 
@@ -1166,8 +1541,11 @@
       s.addEventListener('change', async () => {
         try {
           await api('PUT', `/api/tasks/${s.dataset.status}`, { status: s.value, statusOnly: true });
-          toast(`Status: ${STATUS[s.value]}.`);
-          render();
+          const doneNow = s.value === 'done';
+          const id = s.dataset.status;
+          toast(doneNow ? 'Uppgiften är markerad som klar.' : `Status: ${STATUS[s.value]}.`);
+          await render();
+          if (doneNow) celebrate(view.querySelector(`.card[data-id="${id}"]`));
         } catch (e) { toast(e.message, true); render(); }
       });
     });
@@ -1202,10 +1580,298 @@
   };
 
   // =====================================================================
+  // Meddelanden: gruppchatt och privata meddelanden
+  // =====================================================================
+  const isImage = (mime) => /^image\//.test(mime || '');
+  const fmtSize = (b) => (b > 1024 * 1024 ? `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB` : `${Math.max(1, Math.round(b / 1024))} kB`);
+
+  PAGES.meddelanden = async (route) => {
+    const overview = await api('GET', '/api/chat');
+    const current = route.query.get('med') || state.chatWith || 'group';
+    state.chatWith = overview.channels.some((ch) => ch.with === current) ? current : 'group';
+    const active = overview.channels.find((ch) => ch.with === state.chatWith);
+    const preview = (ch) => {
+      if (!ch.last) return 'Inga meddelanden än';
+      const who = ch.group && ch.last.name ? `${ch.last.name.split(' ')[0]}: ` : '';
+      return `${who}${ch.last.body || (ch.last.file_id ? 'Skickade en fil' : '')}`;
+    };
+
+    view.innerHTML = `
+      <div class="page-head"><div><h2>Meddelanden</h2><p>Gruppchatt för hela företaget och privata meddelanden.</p></div></div>
+      <div class="chat ${route.query.get('med') ? 'show-thread' : ''}">
+        <aside class="chat-list">
+          ${overview.channels.map((ch) => `
+            <button type="button" class="chat-item ${ch.with === state.chatWith ? 'on' : ''}" data-action="openChat" data-with="${esc(ch.with)}">
+              <span class="avatar ${ch.group ? 'group' : avClass(ch.name)}">${ch.group ? icon('users') : esc(initials(ch.name))}</span>
+              <span class="chat-item-text"><b>${ch.group ? 'Gruppchatt' : esc(ch.name)}</b><small>${esc(preview(ch))}</small></span>
+              ${ch.unread ? `<span class="badge">${ch.unread}</span>` : ''}
+            </button>`).join('')}
+        </aside>
+        <section class="chat-thread">
+          <header class="chat-head">
+            <button type="button" class="btn ghost small chat-back" data-action="chatBack">&larr;</button>
+            <span class="avatar ${active.group ? 'group' : avClass(active.name)}">${active.group ? icon('users') : esc(initials(active.name))}</span>
+            <div><b>${active.group ? `Gruppchatt, ${esc(active.name)}` : esc(active.name)}</b><small>${active.group ? 'Alla medlemmar ser meddelandena' : 'Bara ni två ser meddelandena'}</small></div>
+          </header>
+          <div class="chat-messages" id="chat-messages"><div class="panel-empty">Laddar...</div></div>
+          <form class="chat-compose" id="chat-form" autocomplete="off">
+            <label class="btn ghost chat-attach" title="Bifoga bild eller fil">${icon('clip')}<input type="file" id="chat-file" accept="image/*,application/pdf,.docx,.xlsx,.pptx,.txt,.csv" hidden></label>
+            <input type="text" name="body" id="chat-input" maxlength="2000" placeholder="Skriv ett meddelande..." aria-label="Meddelande">
+            <button class="btn" type="submit" aria-label="Skicka">${icon('send')}</button>
+          </form>
+          <div class="chat-file-chip" id="chat-file-chip" hidden></div>
+        </section>
+      </div>`;
+
+    const box = $('#chat-messages');
+    let lastId = 0;
+    let lastDay = '';
+    let pendingFile = null;
+    const bubble = (m) => {
+      const mine = m.user_id === state.me.user.id;
+      const day = m.created_at.slice(0, 10);
+      let sep = '';
+      if (day !== lastDay) { lastDay = day; sep = `<div class="chat-day">${cap(new Date(m.created_at).toLocaleDateString('sv-SE', { weekday: 'long', day: 'numeric', month: 'long' }))}</div>`; }
+      const file = m.file ? (isImage(m.file.mime)
+        ? `<a href="/api/files/${m.file.id}" target="_blank" rel="noopener"><img class="chat-img" src="/api/files/${m.file.id}" alt="${esc(m.file.name)}" loading="lazy"></a>`
+        : `<a class="chat-file" href="/api/files/${m.file.id}?download=1">${icon('file')}<span>${esc(m.file.name)}<small>${fmtSize(m.file.size)}</small></span></a>`) : '';
+      return `${sep}<div class="msg ${mine ? 'mine' : ''}" data-id="${m.id}">
+        ${mine ? '' : `<span class="avatar small ${avClass(m.name)}">${esc(initials(m.name))}</span>`}
+        <div class="msg-body">
+          ${mine || !active.group ? '' : `<b class="msg-name">${esc(m.name || '')}</b>`}
+          ${file}${m.body ? `<p>${esc(m.body)}</p>` : ''}
+          <time>${new Date(m.created_at).toLocaleTimeString('sv-SE', { hour: '2-digit', minute: '2-digit' })}${mine ? ` <button type="button" class="msg-del" data-action="delMsg" data-id="${m.id}" title="Ta bort">Ta bort</button>` : ''}</time>
+        </div>
+      </div>`;
+    };
+    async function load(initial) {
+      const d = await api('GET', `/api/chat/messages?with=${encodeURIComponent(state.chatWith)}${initial ? '' : `&after=${lastId}`}`);
+      if (initial) {
+        box.innerHTML = d.messages.length ? '' : empty('chat', 'Inga meddelanden än', active.group ? 'Skriv det första meddelandet till gruppen.' : `Det här är början på din konversation med ${esc(active.name)}.`);
+      }
+      if (!d.messages.length) return;
+      if (box.querySelector('.panel-empty')) box.innerHTML = '';
+      const nearBottom = box.scrollHeight - box.scrollTop - box.clientHeight < 120;
+      box.insertAdjacentHTML('beforeend', d.messages.map(bubble).join(''));
+      lastId = d.messages[d.messages.length - 1].id;
+      if (initial || nearBottom) box.scrollTop = box.scrollHeight;
+      if (!initial) loadNotifs();
+    }
+    await load(true);
+    // Ett nytt meddelande syns hos de andra inom några sekunder.
+    state.timer = setInterval(() => { if (!document.hidden) load(false).catch(() => {}); }, 4000);
+    loadNotifs();
+
+    const form = $('#chat-form');
+    const input = $('#chat-input');
+    const chip = $('#chat-file-chip');
+    $('#chat-file').addEventListener('change', (ev) => {
+      pendingFile = ev.target.files[0] || null;
+      chip.hidden = !pendingFile;
+      if (pendingFile) chip.innerHTML = `${icon('clip')}<span>${esc(pendingFile.name)}</span><button type="button" class="btn ghost small" id="chat-file-remove">Ta bort</button>`;
+      input.focus();
+    });
+    chip.addEventListener('click', (ev) => {
+      if (ev.target.id === 'chat-file-remove') { pendingFile = null; $('#chat-file').value = ''; chip.hidden = true; }
+    });
+    form.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      const body = input.value.trim();
+      if (!body && !pendingFile) return;
+      const btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        let fileId = null;
+        if (pendingFile) fileId = (await uploadFile(pendingFile, 'chat')).id;
+        await api('POST', '/api/chat/messages', { with: state.chatWith, body, file_id: fileId });
+        input.value = '';
+        pendingFile = null;
+        $('#chat-file').value = '';
+        chip.hidden = true;
+        await load(false);
+        box.scrollTop = box.scrollHeight;
+      } catch (e) { toast(e.message, true); } finally { btn.disabled = false; input.focus(); }
+    });
+    if (window.matchMedia('(min-width: 861px)').matches) input.focus();
+
+    state.actions.openChat = (el) => { state.chatWith = el.dataset.with; location.hash = `#/meddelanden?med=${el.dataset.with}`; };
+    state.actions.chatBack = () => { location.hash = '#/meddelanden'; view.querySelector('.chat').classList.remove('show-thread'); };
+    state.actions.delMsg = async (el) => {
+      if (!(await confirmBox('Ta bort meddelande', 'Ta bort meddelandet för alla?', 'Ta bort'))) return;
+      await api('DELETE', `/api/chat/messages/${el.dataset.id}`);
+      const m = box.querySelector(`.msg[data-id="${el.dataset.id}"]`);
+      if (m) m.remove();
+    };
+  };
+
+  // =====================================================================
+  // Dokument: mappar och filer
+  // =====================================================================
+  const PERM_LABEL = {
+    '': 'Alla medlemmar',
+    'economy.view': 'De som ser ekonomin',
+    'products.view': 'De som ser produkter',
+    'members.manage': 'De som hanterar medlemmar',
+    'documents.manage': 'De som hanterar dokument',
+  };
+  const docIcon = (mime) => (isImage(mime) ? 'Bild' : mime === 'application/pdf' ? 'PDF' : /word/.test(mime) ? 'Word' : /sheet/.test(mime) ? 'Excel' : /presentation/.test(mime) ? 'PowerPoint' : 'Fil');
+
+  PAGES.dokument = async () => {
+    const d = await api('GET', '/api/documents');
+    const manage = can('documents.manage');
+    if (!d.folders.some((f) => f.id === state.folderId)) state.folderId = d.folders.length ? d.folders[0].id : null;
+    const folder = d.folders.find((f) => f.id === state.folderId);
+
+    view.innerHTML = `
+      <div class="page-head">
+        <div><h2>Dokument</h2><p>Avtal, protokoll, presentationer och andra viktiga filer.</p></div>
+        <div class="actions">
+          ${manage ? '<button class="btn secondary" data-action="newFolder">Ny mapp</button>' : ''}
+          ${d.folders.length ? `<button class="btn" data-action="upload">${icon('download')}Ladda upp</button>` : ''}
+        </div>
+      </div>
+      <div class="docs">
+        <aside class="folder-list">
+          ${d.folders.map((f) => `
+            <button type="button" class="folder ${f.id === state.folderId ? 'on' : ''}" data-action="openFolder" data-id="${f.id}">
+              ${icon('folder')}<span><b>${esc(f.name)}</b><small>${f.documents.length} ${f.documents.length === 1 ? 'fil' : 'filer'}${f.required_perm ? `, ${esc(PERM_LABEL[f.required_perm])}` : ''}</small></span>
+            </button>`).join('') || '<div class="panel-empty">Inga mappar.</div>'}
+        </aside>
+        <section class="panel doc-panel">
+          ${folder ? `
+            <div class="panel-head">
+              <div><h3>${esc(folder.name)}</h3><small class="muted">Synlig för: ${esc(PERM_LABEL[folder.required_perm || ''])}</small></div>
+              ${manage ? `<div style="display:flex;gap:6px"><button class="btn ghost small" data-action="editFolder">Ändra</button><button class="btn ghost small" data-action="deleteFolder">Ta bort</button></div>` : ''}
+            </div>
+            ${folder.documents.length ? `<ul class="list doc-list">${folder.documents.map((doc) => `
+              <li>
+                <a class="doc-main" href="/api/files/${doc.file_id}" target="_blank" rel="noopener">
+                  <span class="doc-type">${docIcon(doc.mime)}</span>
+                  <span class="main-text"><strong>${esc(doc.title)}</strong><span>${esc(doc.uploaded_by_name || '')}, ${fmtWhen(doc.created_at)}, ${fmtSize(doc.size)}</span></span>
+                </a>
+                <span class="doc-actions">
+                  <a class="btn ghost small" href="/api/files/${doc.file_id}?download=1" title="Ladda ner">${icon('download')}</a>
+                  ${doc.uploaded_by === state.me.user.id || manage ? `<button class="btn ghost small" data-action="deleteDoc" data-id="${doc.id}">Ta bort</button>` : ''}
+                </span>
+              </li>`).join('')}</ul>`
+              : empty('folder', 'Mappen är tom', 'Ladda upp avtal, protokoll eller annat som gruppen behöver.', '<button class="btn small" data-action="upload">Ladda upp</button>')}` : '<div class="panel-empty">Välj en mapp.</div>'}
+        </section>
+      </div>`;
+
+    const folderForm = (f) => `
+      <label class="field"><span>Mappnamn</span><input type="text" name="name" maxlength="60" value="${esc(f ? f.name : '')}" required></label>
+      <label class="field"><span>Vem ser mappen?</span><select name="required_perm">${options(Object.entries(PERM_LABEL).filter(([k]) => !k || can(k)), f ? (f.required_perm || '') : '')}</select></label>`;
+
+    state.actions.openFolder = (el) => { state.folderId = Number(el.dataset.id); render(); };
+    state.actions.upload = () => modal({
+      title: 'Ladda upp dokument',
+      body: `
+        <label class="field"><span>Mapp</span><select name="folder_id">${options(d.folders.map((f) => [f.id, f.name]), state.folderId)}</select></label>
+        <label class="field"><span>Fil</span><input type="file" name="file" accept="image/*,application/pdf,.docx,.xlsx,.pptx,.txt,.csv" required><small>Bild, PDF, Word, Excel, PowerPoint eller text. Max 10 MB.</small></label>
+        <label class="field"><span>Titel (frivilligt)</span><input type="text" name="title" maxlength="120" placeholder="Till exempel Mötesprotokoll 15 december"></label>`,
+      submit: 'Ladda upp',
+      onSubmit: async (f, form) => {
+        const fileEl = form.querySelector('input[type=file]');
+        if (!fileEl.files[0]) throw new Error('Välj en fil.');
+        const up = await uploadFile(fileEl.files[0], 'document');
+        await api('POST', '/api/documents', { folder_id: Number(f.folder_id), file_id: up.id, title: f.title || up.name });
+        state.folderId = Number(f.folder_id);
+        toast('Dokumentet är uppladdat.');
+        render();
+      },
+    });
+    state.actions.newFolder = () => modal({
+      title: 'Ny mapp',
+      body: folderForm(null),
+      onSubmit: async (f) => { await api('POST', '/api/folders', f); toast('Mappen är skapad.'); render(); },
+    });
+    state.actions.editFolder = () => modal({
+      title: `Ändra ${folder.name}`,
+      body: folderForm(folder),
+      onSubmit: async (f) => { await api('PUT', `/api/folders/${folder.id}`, f); toast('Mappen är sparad.'); render(); },
+    });
+    state.actions.deleteFolder = async () => {
+      if (!(await confirmBox('Ta bort mapp', `Ta bort mappen ${esc(folder.name)} och alla ${folder.documents.length} filer i den? Det går inte att ångra.`, 'Ta bort'))) return;
+      await api('DELETE', `/api/folders/${folder.id}`);
+      state.folderId = null;
+      toast('Mappen är borttagen.');
+      render();
+    };
+    state.actions.deleteDoc = async (el) => {
+      const doc = folder.documents.find((x) => x.id === Number(el.dataset.id));
+      if (!(await confirmBox('Ta bort dokument', `Ta bort ${esc(doc.title)}?`, 'Ta bort'))) return;
+      await api('DELETE', `/api/documents/${doc.id}`);
+      toast('Dokumentet är borttaget.');
+      render();
+    };
+  };
+
+  // =====================================================================
+  // Sälj: snabbförsäljning, gjord för mobilen i montern
+  // =====================================================================
+  PAGES.salj = async () => {
+    const d = await api('GET', '/api/products');
+    const products = d.products;
+    const sel = { product: null, qty: 1, method: 'Swish' };
+
+    const draw = () => {
+      const p = products.find((x) => x.id === sel.product);
+      const total = p ? p.price * sel.qty : 0;
+      view.innerHTML = `
+        <div class="page-head"><div><h2>Sälj</h2><p>Tryck på det kunden köper. Lagret och kassan uppdateras direkt.</p></div></div>
+        ${products.length ? `
+        <div class="qs-grid">${products.map((x) => `
+          <button type="button" class="qs-tile ${x.id === sel.product ? 'on' : ''}" data-action="qsPick" data-id="${x.id}" ${x.stock < 1 ? 'disabled' : ''}>
+            <b>${esc(x.name)}</b>
+            <span class="qs-price">${kr(x.price)}</span>
+            <small>${x.stock < 1 ? 'Slut i lager' : `${x.stock} st kvar`}</small>
+          </button>`).join('')}</div>
+        <div class="qs-bar ${p ? 'show' : ''}">
+          ${p ? `
+            <div class="qs-row">
+              <div class="qs-what"><b>${esc(p.name)}</b><small>${kr(p.price)} st</small></div>
+              <div class="qs-qty">
+                <button type="button" data-action="qsQty" data-d="-1" aria-label="Färre" ${sel.qty <= 1 ? 'disabled' : ''}>&minus;</button>
+                <b>${sel.qty}</b>
+                <button type="button" data-action="qsQty" data-d="1" aria-label="Fler" ${sel.qty >= p.stock ? 'disabled' : ''}>+</button>
+              </div>
+            </div>
+            <div class="qs-methods">${['Swish', 'Kontant', 'Kort'].map((m) => `<button type="button" class="${sel.method === m ? 'on' : ''}" data-action="qsMethod" data-m="${m}">${m}</button>`).join('')}</div>
+            <button type="button" class="btn large wide qs-go" data-action="qsSell">Sälj för ${kr(total)}</button>` : ''}
+        </div>` : empty('box', 'Inga produkter att sälja', 'Lägg in era produkter först, med pris och lagersaldo.', can('products.edit') ? '<a class="btn small" href="#/produkter">Lägg till produkter</a>' : '')}`;
+    };
+    draw();
+
+    state.actions.qsPick = (el) => { sel.product = Number(el.dataset.id); sel.qty = 1; draw(); };
+    state.actions.qsQty = (el) => { sel.qty = Math.max(1, sel.qty + Number(el.dataset.d)); draw(); };
+    state.actions.qsMethod = (el) => { sel.method = el.dataset.m; draw(); };
+    state.actions.qsSell = async (el) => {
+      const p = products.find((x) => x.id === sel.product);
+      el.disabled = true;
+      try {
+        const res = await api('POST', '/api/sales', { productId: p.id, qty: sel.qty, method: sel.method, toEconomy: true });
+        pling();
+        p.stock -= sel.qty;
+        toast(`Sålt: ${sel.qty} st ${p.name} för ${kr(p.price * sel.qty)}.`);
+        sel.product = null;
+        sel.qty = 1;
+        draw();
+        const tile = view.querySelector(`.qs-tile[data-id="${p.id}"]`);
+        if (tile) { tile.classList.add('sold'); setTimeout(() => tile.classList.remove('sold'), 700); }
+        if (res.goalReached) celebrateGoal();
+      } catch (e) {
+        toast(e.message, true);
+        el.disabled = false;
+      }
+    };
+  };
+
+  // =====================================================================
   // Inställningar
   // =====================================================================
   PAGES.installningar = async () => {
-    const [c] = await Promise.all([api('GET', '/api/company'), loadMembers()]);
+    const [c, , sess] = await Promise.all([api('GET', '/api/company'), loadMembers(), api('GET', '/api/account/sessions')]);
+    const sessions = sess.sessions;
     const others = state.members.filter((m) => m.id !== state.me.user.id);
     view.innerHTML = `
       <div class="page-head"><div><h2>Inställningar</h2><p>Företaget och ditt konto.</p></div></div>
@@ -1267,6 +1933,50 @@
             </div>
           </div>
           <div class="panel">
+            <div class="panel-head"><h3>Utseende och ljud</h3></div>
+            <div class="panel-body">
+              <div class="setting-row"><div><b>Tema</b><small>Mörkt läge är skönare för ögonen på kvällen.</small></div>
+                <div class="filters">${[['light', 'Ljust'], ['dark', 'Mörkt'], ['system', 'Som datorn']].map(([v, l]) => `<button data-action="theme" data-v="${v}" class="${themePref() === v ? 'active' : ''}">${l}</button>`).join('')}</div></div>
+              <div class="setting-row"><div><b>Ljud</b><small>Ett litet pling när en försäljning registreras.</small></div>
+                <label class="switch"><input type="checkbox" data-pref="sound" ${pref('sound', true) ? 'checked' : ''}><span></span></label></div>
+              <div class="setting-row"><div><b>Notiser på enheten</b><small>Visas på datorn eller mobilen när appen är öppen eller ligger i bakgrunden.</small></div>
+                <label class="switch"><input type="checkbox" data-pref="notify" ${pref('notify', false) && 'Notification' in window && Notification.permission === 'granted' ? 'checked' : ''}><span></span></label></div>
+              <div class="setting-row"><div><b>Viloläge</b><small>Visar en lugn helskärm med Samvo-loggan, till exempel på datorn i montern när ingen använder den.</small></div>
+                <button class="btn small" data-action="rest">Sätt i viloläge</button></div>
+              <div class="setting-row" id="install-row" ${state.installPrompt ? '' : 'hidden'}><div><b>Installera Samvo som app</b><small>Lägg Samvo på hemskärmen eller i startmenyn, utan App Store.</small></div>
+                <button class="btn small" data-action="install">Installera</button></div>
+              ${state.installPrompt ? '' : '<p class="small muted install-tip">På iPhone: tryck på dela-knappen i Safari och välj "Lägg till på hemskärmen". På Android och dator: öppna webbläsarens meny och välj "Installera app".</p>'}
+            </div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>Aktiva inloggningar</h3><button class="btn secondary small" data-action="logoutOthers">Logga ut på alla andra enheter</button></div>
+            <ul class="list">${sessions.map((s) => `
+              <li>
+                <div class="main-text"><strong>${esc(s.device)}${s.current ? ' <span class="tag green">Den här enheten</span>' : ''}</strong>
+                  <span>Senast aktiv ${s.lastSeen ? fmtWhen(new Date(s.lastSeen).toISOString()) : 'okänt'}${s.ip ? `, IP ${esc(s.ip)}` : ''}</span></div>
+                ${s.current ? '' : `<button class="btn ghost small" data-action="endSession" data-id="${s.id}">Logga ut</button>`}
+              </li>`).join('')}</ul>
+            <div class="panel-body small muted">Tappat mobilen eller loggat in på en skoldator? Logga ut den enheten här. Byt också lösenord om du tror att någon annan känner till det.</div>
+          </div>
+          <div class="panel">
+            <div class="panel-head"><h3>Dina uppgifter</h3></div>
+            <div class="panel-body">
+              <p class="small muted" style="margin-bottom:14px">Du kan när som helst ladda ner allt Samvo har sparat om dig, eller radera ditt konto. Läs mer i <a href="/villkor.html#integritet" target="_blank" rel="noopener">integritetspolicyn</a> och <a href="/villkor.html" target="_blank" rel="noopener">villkoren</a>.</p>
+              <div style="display:flex;gap:8px;flex-wrap:wrap">
+                <a class="btn secondary" href="/api/account/export" download>${icon('download')}Ladda ner mina uppgifter</a>
+                <button class="btn danger" data-action="deleteAccount">Radera mitt konto</button>
+              </div>
+            </div>
+          </div>
+          ${state.me.isAdmin ? `<div class="panel"><div class="panel-body admin-link"><div><b>Administratör</b><small>Se alla företag och felrapporter på Samvo.</small></div><a class="btn" href="/admin.html">Öppna admin</a></div></div>` : ''}
+          <div class="panel">
+            <div class="panel-head"><h3>Omdöme</h3></div>
+            <div class="panel-body">
+              <p class="small muted" style="margin-bottom:14px">Skriv ett kort omdöme. Godkända omdömen kan visas på startsidan med ditt namn.</p>
+              <button class="btn secondary" data-action="review">${icon('star')}Lämna ett omdöme</button>
+            </div>
+          </div>
+          <div class="panel">
             <div class="panel-head"><h3>Hjälp och kontakt</h3></div>
             <div class="panel-body">
               <p class="small muted" style="margin-bottom:14px">Hittat ett fel eller har ett förslag? Skicka det till oss så fixar vi det.</p>
@@ -1317,6 +2027,65 @@
       toast('En ny kod är skapad.');
       render();
     };
+    state.actions.theme = (el) => { setTheme(el.dataset.v); render(); };
+    state.actions.rest = () => enterRest();
+    view.querySelectorAll('input[data-pref]').forEach((inp) => inp.addEventListener('change', async () => {
+      const key = inp.dataset.pref;
+      if (key === 'notify' && inp.checked) {
+        if (!('Notification' in window)) { toast('Den här webbläsaren stöder inte notiser.', true); inp.checked = false; return; }
+        const perm = await Notification.requestPermission();
+        if (perm !== 'granted') { toast('Notiser är blockerade. Tillåt dem i webbläsarens inställningar.', true); inp.checked = false; return; }
+      }
+      setPref(key, inp.checked);
+      if (key === 'sound' && inp.checked) pling();
+      toast(inp.checked ? 'Påslaget.' : 'Avstängt.');
+    }));
+    state.actions.install = async () => {
+      if (!state.installPrompt) return;
+      state.installPrompt.prompt();
+      await state.installPrompt.userChoice;
+      state.installPrompt = null;
+      render();
+    };
+    state.actions.logoutOthers = async () => {
+      if (!(await confirmBox('Logga ut andra enheter', 'Logga ut från alla enheter utom den här?', 'Logga ut'))) return;
+      await api('POST', '/api/account/sessions/logout-others');
+      toast('Du är utloggad på alla andra enheter.');
+      render();
+    };
+    state.actions.endSession = async (el) => {
+      await api('DELETE', `/api/account/sessions/${el.dataset.id}`);
+      toast('Enheten är utloggad.');
+      render();
+    };
+    state.actions.deleteAccount = () => {
+      const owner = state.me.isOwner;
+      const alone = state.members.length <= 1;
+      modal({
+        title: 'Radera mitt konto',
+        body: `
+          <p class="form-note">${owner && !alone ? '<strong>Du är VD.</strong> Överlåt VD-rollen till någon annan först, sedan kan du radera ditt konto.' : owner ? '<strong>Du är VD och ensam i företaget.</strong> Hela företaget, med all ekonomi, alla produkter, dokument och meddelanden, raderas för alltid.' : 'Ditt konto, dina meddelanden och inloggningar raderas. I företagets logg visas du som "Raderad användare".'}</p>
+          <p class="form-note">Ladda gärna ner dina uppgifter först. Det går inte att ångra.</p>
+          <label class="field"><span>Skriv ditt lösenord för att bekräfta</span><input type="password" name="password" autocomplete="current-password" required></label>`,
+        submit: 'Radera för alltid',
+        onSubmit: async (f) => {
+          await api('POST', '/api/account/delete', { password: f.password });
+          location.href = '/';
+        },
+      });
+    };
+    state.actions.review = () => modal({
+      title: 'Lämna ett omdöme',
+      body: `<label class="field"><span>Vad tycker du om Samvo?</span><textarea name="quote" maxlength="400" required placeholder="Till exempel vad som har blivit enklare i ert UF-företag"></textarea><small>Max 400 tecken.</small></label>
+        <label class="field"><span>Din roll (frivilligt)</span><input type="text" name="role_text" maxlength="60" value="${esc((state.me.isOwner ? ['VD', ...state.me.roles] : state.me.roles)[0] || '')}"></label>
+        <label class="check"><input type="checkbox" name="show_company" checked> <span>Visa företagets namn, ${esc(state.me.company.name)}</span></label>
+        <p class="form-note">Omdömet visas med ditt namn, ${esc(state.me.user.name)}, när vi har godkänt det.</p>`,
+      submit: 'Skicka',
+      onSubmit: async (f, form) => {
+        await api('POST', '/api/testimonials', { quote: f.quote, role_text: f.role_text, show_company: form.show_company.checked });
+        toast('Tack. Vi läser omdömet så snart vi kan.');
+      },
+    });
     state.actions.logout = async () => {
       await api('POST', '/api/auth/logout');
       location.href = '/konto.html';
@@ -1369,6 +2138,12 @@
     if (!p.hidden && !p.contains(ev.target)) p.hidden = true;
   });
   window.addEventListener('hashchange', render);
+  window.addEventListener('beforeinstallprompt', (ev) => {
+    ev.preventDefault();
+    state.installPrompt = ev;
+    const row = document.getElementById('install-row');
+    if (row) row.hidden = false;
+  });
 
   // ---------- Start ----------
   (async function start() {
@@ -1384,7 +2159,8 @@
       } else await loadMembers();
       await render();
       loadNotifs();
-      setInterval(loadNotifs, 60000);
+      setInterval(loadNotifs, 30000);
+      if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
     } catch (e) {
       view.innerHTML = `<div class="panel"><div class="panel-empty">${esc(e.message)}</div></div>`;
     }

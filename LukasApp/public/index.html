@@ -5,7 +5,21 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Samvo - Plattform för ung företagsamhet</title>
   <meta name="description" content="Samvo samlar UF-företagets ekonomi, lager, team, kalender och uppgifter på ett ställe, med personliga konton och behörigheter per roll.">
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Samvo">
+  <meta property="og:locale" content="sv_SE">
+  <meta property="og:title" content="Samvo - Hela UF-företaget på ett ställe">
+  <meta property="og:description" content="Kassan, lagret, mötena och uppgifterna. Alla i gruppen har ett eget konto, och VD bestämmer vem som får se och ändra vad.">
+  <meta property="og:url" content="%%ORIGIN%%/">
+  <meta property="og:image" content="%%ORIGIN%%/img/og-banner.jpg">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Samvo, plattform för ung företagsamhet">
+  <meta name="twitter:card" content="summary_large_image">
   <link rel="icon" href="/img/samvo-mark.png" type="image/png">
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/img/apple-touch-icon.png">
+  <meta name="theme-color" content="#15271f">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -35,7 +49,7 @@
       <svg class="hero-lines" viewBox="0 0 1440 1000" preserveAspectRatio="none" aria-hidden="true"><path d="M1310 0 L1440 150" fill="none" stroke="#8fa093" stroke-opacity=".35" stroke-width="1.2" vector-effect="non-scaling-stroke"/><path d="M0 520 L150 520 L260 700" fill="none" stroke="#c9c0a8" stroke-opacity=".35" stroke-width="1.2" vector-effect="non-scaling-stroke"/></svg>
       <div class="wrap">
         <div class="hero-top">
-          <div><p class="tagline">Plattform för ung företagsamhet</p><h1>Hela UF-företaget på <em>ett ställe.</em></h1></div>
+          <div><p class="tagline">Plattform för ung företagsamhet</p><h1>Hela UF-företaget på <em>ett ställe</em></h1></div>
           <div>
             <p class="lead">Kassan, lagret, mötena och uppgifterna. Alla i gruppen har ett eget konto, och VD bestämmer vem som får se och ändra vad.</p>
             <div class="actions">
@@ -65,8 +79,8 @@
               <div class="mock-main">
                 <!-- Scen: Översikt -->
                 <div class="scene on" data-scene="oversikt">
-                  <div class="m-sub">Onsdag 9 december</div>
-                  <div class="m-hello">Hej Alex.</div>
+                  <div class="m-hello">Studio UF</div>
+                  <div class="m-sub">Översikt, onsdag 9 december</div>
                   <div class="m-stats">
                     <div class="m-stat"><small>Ekonomi</small><b><span data-kassa>4 850</span> kr</b><em>Tillgänglig kassa</em></div>
                     <div class="m-stat"><small>Produkter</small><b><span data-lager>126</span> st</b><em>Totalt lagersaldo</em></div>
@@ -142,11 +156,15 @@
             <svg class="m-cursor" data-cursor viewBox="0 0 24 24" aria-hidden="true"><path d="M4 2.5v17.2l4.7-4.4 3 6.7 2.9-1.3-3-6.6h6.4z"/></svg>
           </div>
 
-          <div class="chapters" aria-hidden="true">
-            <div class="chapter" data-ch="0"><i><b></b></i><span>Översikten</span></div>
-            <div class="chapter" data-ch="1"><i><b></b></i><span>Registrera en försäljning</span></div>
-            <div class="chapter" data-ch="2"><i><b></b></i><span>Kassan och lagret uppdateras</span></div>
-            <div class="chapter" data-ch="3"><i><b></b></i><span>Uppgiften blir klar</span></div>
+          <div class="chapters">
+            <button type="button" class="demo-toggle" data-demo-toggle aria-label="Pausa demon">
+              <svg class="i i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></svg>
+              <svg class="i i-play" viewBox="0 0 24 24"><path d="M7 4.5v15l12-7.5z"/></svg>
+            </button>
+            <button type="button" class="chapter" data-ch="0"><i><b></b></i><span>Översikten</span></button>
+            <button type="button" class="chapter" data-ch="1"><i><b></b></i><span>Registrera en försäljning</span></button>
+            <button type="button" class="chapter" data-ch="2"><i><b></b></i><span>Kassan och lagret uppdateras</span></button>
+            <button type="button" class="chapter" data-ch="3"><i><b></b></i><span>Uppgiften blir klar</span></button>
           </div>
         </div>
       </div>
@@ -156,7 +174,7 @@
     <section class="section" id="funktioner">
       <div class="wrap">
         <div class="section-head">
-          <h2>Allt som annars hamnar i fem olika gruppchattar.</h2>
+          <h2>Allt som annars hamnar i fem olika gruppchattar</h2>
           <p class="sub">Ingen ska behöva fråga vem som har ansvar, vad som ska göras eller hur mycket pengar som finns kvar.</p>
         </div>
 
@@ -235,7 +253,7 @@
     <section class="section alt" id="roller">
       <div class="wrap">
         <div class="section-head">
-          <h2>Rätt person ändrar rätt sak.</h2>
+          <h2>Rätt person ändrar rätt sak</h2>
           <p class="sub">Klicka på en roll och se vad den får göra. Reglerna kontrolleras på servern, så ingen kan gå runt dem.</p>
         </div>
         <div class="roles-wrap">
@@ -245,12 +263,23 @@
       </div>
     </section>
 
+    <!-- OMDÖMEN: visas bara när det finns godkända omdömen från riktiga användare -->
+    <section class="section testimonials" id="omdomen" hidden>
+      <div class="wrap">
+        <div class="section-head">
+          <h2>Det säger UF-företagen</h2>
+          <p class="sub">Omdömen från elever som använder Samvo i sina UF-företag.</p>
+        </div>
+        <div class="quotes" id="quotes"></div>
+      </div>
+    </section>
+
     <!-- AVSLUTNING -->
     <section class="cta-band">
       <div class="wrap">
         <div class="cta">
           <div>
-            <h2>Ge ert UF-företag ett riktigt huvudkontor.</h2>
+            <h2>Ge ert UF-företag ett riktigt huvudkontor</h2>
             <p>Fungerar direkt i webbläsaren på mobil och dator.</p>
           </div>
           <div class="actions">
